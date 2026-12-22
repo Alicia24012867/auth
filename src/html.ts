@@ -38,7 +38,13 @@ export function html(strings: TemplateStringsArray, ...values: unknown[]): Html 
   return new Html(out);
 }
 
-const cloud = html`<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18a5 5 0 0 1-.8-9.94 7 7 0 0 1 13.12-.68A5.5 5.5 0 0 1 18.5 18Z"/></svg>`;
+const icon = (path: string) =>
+  html`<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
+
+const cloud = icon('M6 18a5 5 0 0 1-.8-9.94 7 7 0 0 1 13.12-.68A5.5 5.5 0 0 1 18.5 18Z');
+export const key = icon(
+  'M11.5 12.5a4.5 4.5 0 1 1-6.36 6.36 4.5 4.5 0 0 1 6.36-6.36ZM11.5 12.5 20 4m-3.6 3.6 2.9 2.9m-5.7-.1 2 2',
+);
 
 export type Page = {
   title: string;
@@ -69,6 +75,7 @@ ${page.passkeys && html`<script src="/static/webauthn.js" defer></script>`}
 ${(page.passkeys || page.copy) && html`<script src="/static/auth.js" defer></script>`}
 </head>
 <body>
+<div class="${page.wide ? 'sky sky-band' : 'sky'}" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
 <header class="site-header">
 <div class="header-inner">
 <a class="brand" href="${config.home}"><span class="brand-symbol">${cloud}</span><span>Alicia<span class="brand-dot">.</span></span></a>

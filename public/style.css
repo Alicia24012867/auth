@@ -1,5 +1,6 @@
-/* The sign-in pages, in the look of nymphilia.com: its colours, type and header. They follow the
-   system's light or dark setting, since the site's own switch lives on another origin. */
+/* The sign-in pages, in the look of nymphilia.com: its colours, type and header, and its sky with
+   clouds and petals. They follow the system's light or dark setting, since the site's own switch
+   lives on another origin. */
 :root {
   --font-body:
     'Noto Sans SC', 'PingFang SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -8,19 +9,15 @@
   --text-xs: 0.75rem;
   --text-sm: 0.8125rem;
   --text-base: 0.9375rem;
-  --radius-sm: 4px;
   --radius-md: 8px;
-  --radius-lg: 12px;
   --radius-xl: 20px;
   --control-height: 44px;
   --page: #fff;
   --ink: #34475f;
   --heading: #203b58;
-  --muted: #61778d;
+  --muted: #566c83;
   --blue: #3688d8;
-  --light-blue: #edf6fe;
   --line: #e7eef5;
-  --section: #f7faff;
   --surface: #fff;
   --header: rgba(255, 255, 255, 0.93);
   --button-bg: #2977c6;
@@ -29,8 +26,19 @@
   --ghost-bg: #ffffffb3;
   --ghost-hover: #fff;
   --control-border: #bed5e8;
-  --accent-ink: #527697;
-  --shadow-card: 0 8px 28px #2047750d;
+  --accent-ink: #486b8c;
+  --shadow-float: 0 14px 40px #1c3d6624, 0 2px 8px #2047750f;
+  --sky:
+    radial-gradient(60% 70% at 94% 0%, #fdedf4, transparent),
+    linear-gradient(115deg, #f4faff, #e6f2ff 65%, #dcecfd);
+  --far-cloud: #ffffff94;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 7' fill='none' stroke='%23486b8c' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1 1 5 5 5-5'/%3E%3C/svg%3E");
+  --card: #ffffffeb;
+  --edge: #ffffff;
+  --petal: linear-gradient(130deg, #fbd3e0, #f3a6c0);
+  --flower: radial-gradient(circle, #ffe7b0 17%, #ee93b5 19%, #f5b9cf 70%);
+  --clouds: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 88'%3E%3Cpath d='M0 88H31V82A13 13 0 0 1 45.4 68.9A21 21 0 0 1 75.6 54.2A28 28 0 0 1 116.9 35.6A35 35 0 0 1 181.3 31.3A28 28 0 0 1 223.9 40A26 26 0 0 1 259.6 59.1A18 18 0 0 1 285.9 72.8A11 11 0 0 1 303 82V88H369V81A13 13 0 0 1 387.1 69A21 21 0 0 1 422.7 55.9A25 25 0 0 1 470.7 60.8A17 17 0 0 1 497 74A10 10 0 0 1 513 82V88H552V82A14 14 0 0 1 567.4 67.7A23 23 0 0 1 598.7 50.6A30 30 0 0 1 640 29.5A37 37 0 0 1 709.4 22.1A33 33 0 0 1 761.9 35.3A28 28 0 0 1 802 52.5A21 21 0 0 1 832.5 66A15 15 0 0 1 853 78.3A9 9 0 0 1 869 84V88H920V81A14 14 0 0 1 938.1 66.9A22 22 0 0 1 970.6 49.5A29 29 0 0 1 1026.1 51.7A23 23 0 0 1 1061.7 62.2A17 17 0 0 1 1083.5 66.6A19 19 0 0 1 1119.9 71.8A13 13 0 0 1 1143 80V88H1200V88H0Z'/%3E%3C/svg%3E");
+  --flower-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-10.5 -10.5 21 21'%3E%3Cpath id='p' d='M0 0C1.7-.9 4.2-3.7 3.9-6.7 3.6-9 1.8-10.3.75-9.9.35-9.7.12-9.3 0-8.85-.12-9.3-.35-9.7-.75-9.9-1.8-10.3-3.6-9-3.9-6.7-4.2-3.7-1.7-.9 0 0Z'/%3E%3Cuse href='%23p' transform='rotate(72)'/%3E%3Cuse href='%23p' transform='rotate(144)'/%3E%3Cuse href='%23p' transform='rotate(216)'/%3E%3Cuse href='%23p' transform='rotate(288)'/%3E%3C/svg%3E");
   --danger: #b4443c;
   --danger-line: #e8bcb8;
   --rule: #dce7f0;
@@ -43,6 +51,10 @@
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+  /* Safari on phones enlarges the text of wide blocks otherwise, some and not others. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: #58a6e52e;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -51,9 +63,7 @@
     --heading: #dceafa;
     --muted: #93abc2;
     --blue: #8ebff0;
-    --light-blue: #1d3652;
     --line: #2a3d55;
-    --section: #142338;
     --surface: #192b43;
     --header: #111e33ec;
     --button-bg: #95cafa;
@@ -63,7 +73,25 @@
     --ghost-hover: #2c4967;
     --control-border: #4b6c8b;
     --accent-ink: #bbd3e8;
-    --shadow-card: 0 8px 28px #00000020;
+    --shadow-float: 0 14px 40px #0000004d, 0 2px 8px #00000033;
+    /* The brighter stars come first, on the pink edge of the night and its blue. */
+    --sky:
+      radial-gradient(1.4px 1.4px at 12% 24%, #e4f0ff, transparent),
+      radial-gradient(1.2px 1.2px at 27% 13%, #cfe3f8, transparent),
+      radial-gradient(1px 1px at 38% 31%, #b9d3ee, transparent),
+      radial-gradient(1.3px 1.3px at 57% 17%, #d9e9fb, transparent),
+      radial-gradient(1px 1px at 69% 35%, #b9d3ee, transparent),
+      radial-gradient(1.4px 1.4px at 83% 21%, #e9e2ff, transparent),
+      radial-gradient(1px 1px at 91% 47%, #cfc6f2, transparent),
+      radial-gradient(1px 1px at 7% 52%, #b9d3ee, transparent),
+      radial-gradient(60% 70% at 94% 0%, #2f2d58, transparent),
+      linear-gradient(115deg, #162940, #1c3551);
+    --far-cloud: #2c4a6c66;
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 7' fill='none' stroke='%23bbd3e8' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1 1 5 5 5-5'/%3E%3C/svg%3E");
+    --card: #192b43f2;
+    --edge: #35506d;
+    --petal: linear-gradient(130deg, #d9ccf8, #a994ee);
+    --flower: radial-gradient(circle, #fff6d9 17%, #a487ea 19%, #c9b6f7 70%);
     --danger: #f0a39b;
     --danger-line: #7a4646;
     --rule: #2a3d55;
@@ -74,6 +102,12 @@
   box-sizing: border-box;
 }
 body {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100svh;
   margin: 0;
   min-width: 320px;
   background: var(--page);
@@ -82,6 +116,13 @@ h1,
 h2,
 p {
   margin: 0;
+}
+h1,
+h2 {
+  text-wrap: balance;
+}
+p {
+  text-wrap: pretty;
 }
 a {
   color: inherit;
@@ -118,7 +159,88 @@ code {
   overflow-wrap: anywhere;
 }
 
+/* The sky is behind the whole window, or behind the title of an admin page, and rests on two
+   banks of clouds: a far one, and a near one in the colour of the page. */
+.sky {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: 100vh;
+  height: 100svh;
+  min-height: 560px;
+  overflow: hidden;
+  background: var(--sky);
+}
+.sky-band {
+  height: 300px;
+  min-height: 0;
+}
+.sky::before,
+.sky::after {
+  --wide: 1200px;
+  content: '';
+  position: absolute;
+  inset: auto 0 -1px calc(var(--wide) * -1);
+  height: calc(var(--wide) * 0.0733);
+  background: var(--page);
+  -webkit-mask: var(--clouds) 0 100% / var(--wide) auto repeat-x;
+  mask: var(--clouds) 0 100% / var(--wide) auto repeat-x;
+  animation: passes 170s linear infinite;
+}
+.sky::before {
+  --wide: 1560px;
+  background: var(--far-cloud);
+  animation-duration: 330s;
+  animation-delay: -90s;
+}
+@keyframes passes {
+  to {
+    translate: var(--wide) 0;
+  }
+}
+/* A few petals come down through it. */
+.sky i {
+  position: absolute;
+  top: -30px;
+  left: 18%;
+  width: 13px;
+  height: 15px;
+  border-radius: 80% 10% 70% 30%;
+  background: var(--petal);
+  opacity: 0.8;
+  animation: falls 17s linear -4s infinite;
+}
+.sky i:nth-child(2) {
+  left: 43%;
+  scale: 0.7;
+  animation-duration: 21s;
+  animation-delay: -13s;
+}
+.sky i:nth-child(3) {
+  left: 66%;
+  scale: 0.85;
+  animation-duration: 15s;
+  animation-delay: -9s;
+}
+.sky i:nth-child(4) {
+  left: 88%;
+  scale: 0.6;
+  animation-duration: 19s;
+  animation-delay: -2s;
+}
+.sky i:nth-child(5) {
+  left: 108%;
+  animation-duration: 23s;
+  animation-delay: -7s;
+}
+@keyframes falls {
+  to {
+    transform: translate(-22vw, calc(100vh + 60px)) rotate(560deg) rotateX(400deg);
+  }
+}
+
 .site-header {
+  flex: none;
   height: 82px;
   background: var(--header);
   border-bottom: 1px solid var(--line);
@@ -168,19 +290,51 @@ code {
   white-space: nowrap;
 }
 
+/* A card floats a little above the middle of the window. */
 .page {
-  width: min(560px, calc(100% - 32px));
-  margin: 56px auto 96px;
+  width: min(540px, calc(100% - 32px));
+  margin: auto;
+  padding: 48px 0 132px;
 }
 .page-wide {
   width: min(900px, calc(100% - 32px));
+  margin: 0 auto;
+  padding: 44px 0 96px;
 }
 .card {
-  background: var(--surface);
-  border: 1px solid var(--line);
+  position: relative;
+  background: var(--card);
+  border: 1px solid var(--edge);
   border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-card);
-  padding: 40px 44px 36px;
+  box-shadow: var(--shadow-float);
+  padding: 42px 46px 40px;
+  animation: arrives 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+.card::after {
+  content: '';
+  position: absolute;
+  top: 38px;
+  right: 42px;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  background: var(--flower);
+  -webkit-mask: var(--flower-shape) center / contain no-repeat;
+  mask: var(--flower-shape) center / contain no-repeat;
+  animation: opens 1.3s cubic-bezier(0.2, 0.9, 0.3, 1.1) 0.45s backwards;
+}
+@keyframes arrives {
+  from {
+    opacity: 0;
+    translate: 0 22px;
+  }
+}
+@keyframes opens {
+  from {
+    opacity: 0;
+    rotate: -144deg;
+    scale: 0.2;
+  }
 }
 .card > * + *,
 .admin > * + *,
@@ -193,6 +347,17 @@ code {
   margin-top: 40px;
   padding-top: 28px;
   border-top: 1px solid var(--line);
+}
+/* The title is in the sky, and all else below the clouds. */
+.admin > h1:first-child {
+  padding-top: 38px;
+}
+.admin > h1 + * {
+  margin-top: 118px;
+}
+.admin > h1 + section {
+  padding-top: 0;
+  border-top: 0;
 }
 .eyebrow {
   display: flex;
@@ -212,14 +377,20 @@ code {
 }
 h1 {
   color: var(--heading);
-  font-size: 27px;
-  font-weight: 500;
-  letter-spacing: 0.5px;
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: 0.6px;
   line-height: 1.4;
+}
+.admin > h1 {
+  font-size: 36px;
 }
 h1 em,
 td em,
 .items em {
+  font-family: var(--font-body);
   font-style: normal;
   font-size: var(--text-xs);
   font-weight: 500;
@@ -233,12 +404,17 @@ td em,
 }
 h2 {
   color: var(--heading);
-  font-size: 1.125rem;
-  font-weight: 500;
-  letter-spacing: 0.5px;
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: 0.4px;
 }
 .card > h2 {
   margin-top: 32px;
+}
+.card > h2 + .items {
+  margin-top: 12px;
 }
 p {
   font-size: var(--text-base);
@@ -281,8 +457,18 @@ p {
     background 0.2s,
     box-shadow 0.2s;
 }
-.button:hover:not(:disabled) {
-  transform: translateY(-2px);
+/* A touch screen would keep a hover look on what was tapped last. */
+@media (hover: hover) {
+  .button:hover:not(:disabled) {
+    transform: translateY(-2px);
+  }
+}
+.button:active:not(:disabled) {
+  transform: translateY(0) scale(0.97);
+}
+.button .icon {
+  width: 17px;
+  height: 17px;
 }
 .button-primary {
   background: var(--button-bg);
@@ -290,17 +476,21 @@ p {
   box-shadow: 0 5px 15px #378bd824;
   border: 1px solid transparent;
 }
-.button-primary:hover:not(:disabled) {
-  background: var(--button-hover);
-  box-shadow: 0 7px 19px #378bd835;
+@media (hover: hover) {
+  .button-primary:hover:not(:disabled) {
+    background: var(--button-hover);
+    box-shadow: 0 7px 19px #378bd835;
+  }
 }
 .button-ghost {
   background: var(--ghost-bg);
   border: 1px solid var(--control-border);
   color: var(--accent-ink);
 }
-.button-ghost:hover:not(:disabled) {
-  background: var(--ghost-hover);
+@media (hover: hover) {
+  .button-ghost:hover:not(:disabled) {
+    background: var(--ghost-hover);
+  }
 }
 .button-danger {
   background: transparent;
@@ -317,8 +507,10 @@ p {
   text-underline-offset: 3px;
   text-decoration-color: var(--control-border);
 }
-.text-button:hover {
-  color: var(--blue);
+@media (hover: hover) {
+  .text-button:hover {
+    color: var(--blue);
+  }
 }
 .back {
   display: inline-block;
@@ -326,8 +518,10 @@ p {
   font-size: var(--text-sm);
   text-decoration: none;
 }
-.back:hover {
-  color: var(--blue);
+@media (hover: hover) {
+  .back:hover {
+    color: var(--blue);
+  }
 }
 
 .items {
@@ -367,6 +561,11 @@ p {
 .events li {
   padding: 8px 0;
 }
+/* The line over the next section is enough. */
+.admin section > .items:last-child li:last-child,
+.admin section > table:last-child tr:last-child td {
+  border-bottom: 0;
+}
 
 .section-head {
   display: flex;
@@ -400,9 +599,11 @@ td a {
   font-weight: 500;
   text-decoration: none;
 }
-td a:hover,
-.items strong a:hover {
-  color: var(--blue);
+@media (hover: hover) {
+  td a:hover,
+  .items strong a:hover {
+    color: var(--blue);
+  }
 }
 tr.off td {
   opacity: 0.6;
@@ -436,12 +637,18 @@ textarea {
   font-size: var(--text-base);
   font-weight: 400;
 }
+select {
+  appearance: none;
+  padding-right: 34px;
+  background: var(--surface) var(--chevron) right 13px center / 11px auto no-repeat;
+}
 textarea {
   resize: vertical;
   font-family: var(--font-mono);
   font-size: var(--text-sm);
 }
 input[type='checkbox'] {
+  flex: none;
   width: 17px;
   height: 17px;
   accent-color: var(--button-bg);
@@ -505,14 +712,31 @@ input[type='checkbox'] {
     padding-left: 12px;
   }
   .page {
-    margin-top: 28px;
+    padding-top: 28px;
+  }
+  .sky-band {
+    height: 250px;
+  }
+  .admin > h1:first-child {
+    padding-top: 32px;
+  }
+  .admin > h1 + * {
+    margin-top: 96px;
   }
   .card {
-    padding: 28px 22px 24px;
-    border-radius: var(--radius-lg);
+    padding: 30px 24px 28px;
+  }
+  .card::after {
+    top: 26px;
+    right: 24px;
+    width: 23px;
+    height: 23px;
   }
   h1 {
-    font-size: 23px;
+    font-size: 27px;
+  }
+  .admin > h1 {
+    font-size: 29px;
   }
   th:nth-child(3),
   td:nth-child(3) {
@@ -520,5 +744,16 @@ input[type='checkbox'] {
   }
   .copy-field {
     flex-direction: column;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .sky i {
+    display: none;
   }
 }

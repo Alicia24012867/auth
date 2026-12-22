@@ -59,6 +59,8 @@ npm run assets   # 网站的字体样式或图标改动后，更新 public/ 里�
 
 本地第一次使用时运行 `node src/cli.ts bootstrap --name <名字>`。
 
+页面的样子写在 `public/style.css`：与网站相同的天空、云、花瓣、小花和花体标题，跟随系统的浅色或深色；登录卡片浮在整屏的天空上，管理页只在标题后面有一段。颜色与图形是网站 `web/src/styles/global.css`、`clouds.svg` 和 `flower.svg` 的副本，网站改动后在这里同步。系统开启减少动态效果时全部静止。
+
 页面写在 `html` 模板字符串里，由手工排版：仓库的 `.prettierrc.json` 让 Prettier 不改动 `auth/` 里模板的内容，否则页面里的空白会变。
 
 | 环境变量       | 默认值                   | 作用                                                    |

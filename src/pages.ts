@@ -1,6 +1,6 @@
 import type { Config } from './config.ts';
 import type { Device, SignedIn } from './devices.ts';
-import { formatDate, formatTime, html, trusted, type Html, type Page } from './html.ts';
+import { formatDate, formatTime, html, key, trusted, type Html, type Page } from './html.ts';
 import type { Link } from './links.ts';
 import type { Passkey } from './passkeys.ts';
 import { isAdmin, type Person } from './people.ts';
@@ -18,7 +18,7 @@ function passkeyButton(
   endpoint: string,
   options: { next?: string; ghost?: boolean } = {},
 ) {
-  return html`<button class="button ${options.ghost ? 'button-ghost' : 'button-primary'}" type="button" data-passkey="${ceremony}" data-endpoint="${endpoint}"${options.next && html` data-next="${options.next}"`}>${label}</button>`;
+  return html`<button class="button ${options.ghost ? 'button-ghost' : 'button-primary'}" type="button" data-passkey="${ceremony}" data-endpoint="${endpoint}"${options.next && html` data-next="${options.next}"`}>${key}${label}</button>`;
 }
 
 export function messagePage(
