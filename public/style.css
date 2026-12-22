@@ -63,15 +63,15 @@
     --heading: #dceafa;
     --muted: #93abc2;
     --blue: #8ebff0;
-    --line: #2a3d55;
-    --surface: #192b43;
+    --line: #2b3e5d;
+    --surface: #1a2b49;
     --header: #111e33ec;
     --button-bg: #95cafa;
     --button-hover: #b8ddff;
-    --button-ink: #142338;
-    --ghost-bg: #1c3449d9;
-    --ghost-hover: #2c4967;
-    --control-border: #4b6c8b;
+    --button-ink: #14233d;
+    --ghost-bg: #1b3155d9;
+    --ghost-hover: #294876;
+    --control-border: #4c6a92;
     --accent-ink: #bbd3e8;
     --shadow-float: 0 14px 40px #0000004d, 0 2px 8px #00000033;
     /* The brighter stars come first, on the pink edge of the night and its blue. */
@@ -84,17 +84,17 @@
       radial-gradient(1.4px 1.4px at 83% 21%, #e9e2ff, transparent),
       radial-gradient(1px 1px at 91% 47%, #cfc6f2, transparent),
       radial-gradient(1px 1px at 7% 52%, #b9d3ee, transparent),
-      radial-gradient(60% 70% at 94% 0%, #2f2d58, transparent),
-      linear-gradient(115deg, #162940, #1c3551);
-    --far-cloud: #2c4a6c66;
+      radial-gradient(60% 70% at 94% 0%, #382f66, transparent),
+      linear-gradient(115deg, #15264b, #1d3866);
+    --far-cloud: #33508666;
     --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 7' fill='none' stroke='%23bbd3e8' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1 1 5 5 5-5'/%3E%3C/svg%3E");
-    --card: #192b43f2;
-    --edge: #35506d;
+    --card: #1a2b49f2;
+    --edge: #364f77;
     --petal: linear-gradient(130deg, #d9ccf8, #a994ee);
     --flower: radial-gradient(circle, #fff6d9 17%, #a487ea 19%, #c9b6f7 70%);
     --danger: #f0a39b;
     --danger-line: #7a4646;
-    --rule: #2a3d55;
+    --rule: #2b3e5d;
   }
 }
 
