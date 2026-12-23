@@ -13,8 +13,9 @@ import { createPerson, setDisabled, type Person } from '../src/people.ts';
 import { forgetPerson } from '../src/sessions.ts';
 
 /**
- * The sign-in service for the blog API's contract tests (web/scripts/api/check.mjs). It runs on
- * this computer with an empty database of its own, which is gone when it stops:
+ * The sign-in service for the blog API's contract tests, which live in the blog's repository
+ * (web/scripts/api/check.mjs) and count on what is said here. It runs on this computer with an
+ * empty database of its own, which is gone when it stops:
  *
  *   node scripts/contract-issuer.ts [--port 3999] [--site http://localhost:8080]
  *

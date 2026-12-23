@@ -1,5 +1,5 @@
-# auth.nymphilia.com, in /srv/auth/compose.yml on the server. CI hands over each image of auth/
-# and /srv/site/bin/image tags it nymphilia/auth:live before starting it. The database and the
+# auth.nymphilia.com, in /srv/auth/compose.yml on the server. CI hands over each image, and
+# /srv/site/bin/image tags it nymphilia/auth:live before starting it. The database and the
 # signing keys stay in /srv/auth/data, which only the server has.
 name: auth
 

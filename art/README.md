@@ -9,7 +9,7 @@ The paintings behind the sign-in pages. Codex's built-in image tool made them, o
 | [beyond-day.webp](beyond-day.webp)     | 1024 × 1536 | `door-day.webp`, for its style and colours             |
 | [beyond-night.webp](beyond-night.webp) | 1024 × 1536 | an edit of `beyond-day.webp`, with the night's palette |
 
-The pages don't load these. [door.py](../scripts/door.py) cuts the leaf out of the door so that it can turn on its hinges, and gives what is beyond it the shape of the opening. When a painting changes, look over the places at the top of that script and run `python3 scripts/door.py` in `auth/`; it needs Pillow, numpy and `avifenc`. The day and the night must lie on each other to the pixel, for the page has one place for both.
+The pages don't load these. [door.py](../scripts/door.py) cuts the leaf out of the door so that it can turn on its hinges, and gives what is beyond it the shape of the opening. When a painting changes, look over the places at the top of that script and run `python3 scripts/door.py`; it needs Pillow, numpy and `avifenc`. The day and the night must lie on each other to the pixel, for the page has one place for both.
 
 The islands with their little doors stand for the apps of the domain: one key opens them all.
 

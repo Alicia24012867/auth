@@ -1,5 +1,5 @@
 # auth.nymphilia.com. CI builds this for each push of main and hands it to the server, where
-# deploy/site/image starts it as nymphilia/auth:live; see deploy/README.md.
+# /srv/site/bin/image starts it as nymphilia/auth:live; see README.md.
 FROM node:24.22.3-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
 
 WORKDIR /app

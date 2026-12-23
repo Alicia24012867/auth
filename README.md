@@ -1,6 +1,8 @@
 # 登录服务 auth.nymphilia.com
 
-nymphilia.com 这个域名下所有需要登录的网页都在这里登录，博客只是其中一个应用。它是标准的 OpenID Connect 服务，协议部分交给通过 OpenID 官方认证的 [oidc-provider](https://github.com/panva/node-oidc-provider)；邀请、通行密钥和管理页是自己写的。Node 24 直接运行 TypeScript，数据存在 SQLite 里。`auth/` 自成一体：字体、图片和样式都是自己的，不读仓库里的其他部分。
+nymphilia.com 这个域名下所有需要登录的网页都在这里登录，博客只是其中一个应用。它是标准的 OpenID Connect 服务，协议部分交给通过 OpenID 官方认证的 [oidc-provider](https://github.com/panva/node-oidc-provider)；邀请、通行密钥和管理页是自己写的。Node 24 直接运行 TypeScript，数据存在 SQLite 里。
+
+它原来是[博客仓库](https://github.com/Alicia24012867/Alicia24012867.github.io)里的 `auth/`，2026-12-24 带着历史独立出来。
 
 ## 怎么登录
 
@@ -12,7 +14,7 @@ nymphilia.com 这个域名下所有需要登录的网页都在这里登录，博
 
 ## 第一次使用
 
-域名指向服务器、运行过 `go-live` 之后（见 [deploy/README.md](../deploy/README.md)）：
+域名指向服务器、换上正式证书之后（见[博客仓库的 deploy/README.md](https://github.com/Alicia24012867/Alicia24012867.github.io/blob/main/deploy/README.md)）：
 
 ```sh
 ssh nyc docker exec auth node src/cli.ts bootstrap --name <你的名字>
@@ -49,11 +51,10 @@ ssh nyc docker exec auth node src/cli.ts people                   # 列出所有
 ## 本地开发
 
 ```sh
-cd auth
 npm ci
-npm run dev      # http://localhost:3000，数据在 auth/data/，不进仓库
+npm run dev      # http://localhost:3000，数据在 data/，不进仓库
 npm run check    # 格式、类型和全部测试；通行密钥测试需要 Chrome
-npm run format   # 按仓库根目录的 Prettier 设置排版代码
+npm run format   # 按 .prettierrc.json 排版代码
 ```
 
 本地第一次使用时运行 `node src/cli.ts bootstrap --name <名字>`。
@@ -68,7 +69,7 @@ npm run format   # 按仓库根目录的 Prettier 设置排版代码
 - 图片和字体的地址带着内容的哈希（`src/static.ts`），浏览器长期保存，内容变了地址也变。新增文件时在那里登记。
 - 左上角的名字取自 `AUTH_RP_NAME` 第一个点之前的部分。管理页没有门，只在标题后面有一段天空。
 
-页面写在 `html` 模板字符串里，由手工排版：仓库的 `.prettierrc.json` 让 Prettier 不改动 `auth/` 里模板的内容，否则页面里的空白会变。
+页面写在 `html` 模板字符串里，由手工排版：`.prettierrc.json` 让 Prettier 不改动模板的内容，否则页面里的空白会变。
 
 | 环境变量       | 默认值                   | 作用                                                    |
 | -------------- | ------------------------ | ------------------------------------------------------- |
@@ -92,7 +93,38 @@ DigitalOcean 的 Backups 会把它们一起备份。丢了 `keys.json`，应用�
 
 ## 发布
 
-推送 `main` 且 `auth/` 有改动时，`.github/workflows/auth.yml` 运行测试、构建镜像并试运行，再交给服务器；新镜像健康才上线，否则自动退回上一版。详见 [deploy/README.md](../deploy/README.md)。
+推送 `main` 时，`.github/workflows/deploy.yml` 依次做这些事。拉取请求只做第 1 步；只改了 Markdown 文件或 `art/` 的推送不运行。
+
+1. 运行 `npm run check`，构建镜像 `nymphilia/auth:<提交号>`，再按服务器的方式试运行一次：只读、没有特权、没有网络、空的数据文件夹。
+2. 镜像经 `docker save | gzip` 打包，用部署密钥交给服务器。服务器确认包里只有这一个镜像，载入并启动它，最多等 90 秒，直到健康检查通过。
+3. 不健康就自动退回上一版，工作流的这一步失败。出错信息只说容器的状态，因为 Actions 的日志是公开的；要看原因，在服务器上运行 `docker logs auth`。
+
+部署密钥的私钥只存在这个仓库的 Actions secret `VPS_DEPLOY_KEY` 里，没有这个 secret 时不发布。服务器的 `~/.ssh/authorized_keys` 用 `restrict,command="/srv/site/bin/deploy auth"` 限制它：只能交付登录服务的镜像，不能登录，也不能发布别的东西。
+
+### 回滚
+
+```sh
+ssh nyc /srv/site/bin/activate auth                    # 列出保留的镜像，* 是当前在线的
+ssh nyc /srv/site/bin/activate auth <40 位提交号>      # 切回这一个；不健康时自动退回
+```
+
+服务器保留最新的 3 个镜像，外加在线的那个。
+
+### 服务器上的文件
+
+| 仓库里               | 服务器上                     | 作用                                                                      |
+| -------------------- | ---------------------------- | ------------------------------------------------------------------------- |
+| `deploy/compose.yml` | `/srv/auth/compose.yml`      | 容器                                                                      |
+| `deploy/auth.caddy`  | `/srv/proxy/conf/auth.caddy` | 所有请求转给容器的 3000 端口，带 HSTS 和压缩；`http://` 跳转到 `https://` |
+
+页面的安全头（CSP、禁止被嵌入等）由服务自己设置。这两个文件改动后不会自动同步，需要手动复制到服务器再生效：
+
+```sh
+scp deploy/compose.yml nyc:/srv/auth/ && ssh nyc docker compose -f /srv/auth/compose.yml up -d
+scp deploy/auth.caddy nyc:/srv/proxy/conf/ && ssh nyc docker exec caddy caddy reload --config /etc/caddy/Caddyfile
+```
+
+接收镜像、切换版本的脚本（服务器上 `/srv/site/bin/` 里的 `deploy`、`image` 和 `activate`）和博客后端共用，放在博客仓库的 [deploy/](https://github.com/Alicia24012867/Alicia24012867.github.io/tree/main/deploy)。
 
 ## 代码
 
@@ -108,4 +140,5 @@ DigitalOcean 的 Backups 会把它们一起备份。丢了 `keys.json`，应用�
 | `src/sessions.ts`、`src/apps.ts`                                     | 结束会话并通知应用；登记的应用                                 |
 | `src/db.ts`、`src/adapter.ts`、`src/keys.ts`                         | 数据库、oidc-provider 的存储、签名密钥                         |
 | `src/cli.ts`                                                         | 服务器上用的命令                                               |
+| `scripts/contract-issuer.ts`                                         | 博客后端的接口测试用的登录服务，由博客仓库启动                 |
 | `test/`                                                              | OIDC 全流程、页面和管理页的测试；通行密钥用 headless Chrome 测 |
