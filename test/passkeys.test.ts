@@ -88,6 +88,8 @@ test('an app’s sign-in page takes a passkey', { skip }, async () => {
   await alicias.goto(flow.url.href);
   assert.match(await alicias.text(), /Sign in to The blog/);
   await alicias.click('[data-passkey="authenticate"]');
+  // The door in the painting opens first.
+  await alicias.waitFor(`!!document.querySelector('[data-door="opens"]')`);
   await alicias.waitFor(`location.href.startsWith(${JSON.stringify(callback)})`);
   const tokens = await flow.finish(new URL(await alicias.evaluate<string>('location.href')));
   assert.equal(tokens.claims()!.sub, alicia.id);

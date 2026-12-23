@@ -9,11 +9,10 @@
   "scripts": {
     "start": "node src/main.ts",
     "dev": "node --watch src/main.ts",
-    "assets": "node scripts/assets.ts",
     "contract-issuer": "node --disable-warning=ExperimentalWarning scripts/contract-issuer.ts",
     "typecheck": "tsc --noEmit --pretty false",
     "test": "node --test --test-concurrency=1 'test/*.test.ts'",
-    "check": "npm run format:check && npm run typecheck && node scripts/assets.ts --check && npm test",
+    "check": "npm run format:check && npm run typecheck && npm test",
     "format": "prettier --write src test scripts public/auth.js public/style.css",
     "format:check": "prettier --check src test scripts public/auth.js public/style.css"
   },

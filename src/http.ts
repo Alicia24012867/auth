@@ -101,7 +101,7 @@ export function pageHeaders(res: Res, formTargets: string) {
       "script-src 'self'",
       "style-src 'self'",
       "img-src 'self' data:",
-      'font-src https://nymphilia.com',
+      "font-src 'self'",
       "connect-src 'self'",
       // A form here may end in a redirect to an application, which browsers check against this.
       `form-action 'self' ${formTargets}`.trimEnd(),

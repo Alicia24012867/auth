@@ -1,6 +1,3 @@
-import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
 import type { InteractionResults } from 'oidc-provider';
 import { adminRoutes } from './admin.ts';
 import { appOrigins } from './apps.ts';
@@ -50,29 +47,7 @@ import {
   type Route,
 } from './routes.ts';
 import { endBrowserSession, recordSessionDevice } from './sessions.ts';
-
-const root = path.resolve(import.meta.dirname, '..');
-
-/** Files the pages load, read once, each with a hash for revalidation. */
-function staticFiles() {
-  const files: Record<string, [string, string]> = {
-    'style.css': ['public/style.css', 'text/css'],
-    'fonts.css': ['public/fonts.css', 'text/css'],
-    'favicon.svg': ['public/favicon.svg', 'image/svg+xml'],
-    'auth.js': ['public/auth.js', 'text/javascript'],
-    'webauthn.js': [
-      'node_modules/@simplewebauthn/browser/dist/bundle/index.umd.min.js',
-      'text/javascript',
-    ],
-  };
-  return new Map(
-    Object.entries(files).map(([name, [file, type]]) => {
-      const body = fs.readFileSync(path.join(root, file));
-      const etag = `"${crypto.createHash('sha256').update(body).digest('base64url').slice(0, 16)}"`;
-      return [name, { body, type: `${type}; charset=utf-8`, etag }];
-    }),
-  );
-}
+import { staticFiles } from './static.ts';
 
 /** The person an invite or setup link is for, if the link can still be used. */
 function linkPerson(ctx: Ctx, kind: 'invite' | 'setup') {
@@ -152,7 +127,10 @@ const publicRoutes: Route[] = [
         return finish(ctx, { login: { accountId: signedIn.person.id } });
       }
       const client = await auth.provider.Client.find(String(details.params.client_id));
-      return show(ctx, signInPage(client?.clientName ?? auth.config.rpName, details.uid));
+      return show(
+        ctx,
+        signInPage(auth.config, client?.clientName ?? auth.config.rpName, details.uid),
+      );
     }
     if (details.prompt.name === 'consent') {
       // Apps that run on someone's computer always pass through here; they belong to the site
@@ -210,7 +188,7 @@ const publicRoutes: Route[] = [
 
   get(/^\/login$/, (ctx) => {
     const next = localPath(ctx.url.searchParams.get('next'));
-    show(ctx, loginPage(next));
+    show(ctx, loginPage(ctx.auth.config, next));
   }),
   postJson(/^\/login\/options$/, async (ctx) => {
     sendJson(ctx.res, 200, await startAuthentication(ctx.auth));
@@ -237,10 +215,10 @@ const publicRoutes: Route[] = [
 
   // An invite opens on GET, which messengers fetch to preview a link; only the button uses it.
   get(/^\/invite\/([\w-]+)$/, (ctx) => {
-    const { token, person } = linkPerson(ctx, 'invite');
+    const { token, link, person } = linkPerson(ctx, 'invite');
     if (isAdmin(person)) throw new HttpError(403, 'Administrators sign in with a passkey.');
     const here = currentDevice(ctx.auth, ctx.req)?.person.id === person.id;
-    show(ctx, invitePage(person, token, here));
+    show(ctx, invitePage(ctx.auth.config, person, link, token, here));
   }),
   post(/^\/invite\/([\w-]+)$/, async (ctx) => {
     const { link, person } = linkPerson(ctx, 'invite');
@@ -260,7 +238,7 @@ const publicRoutes: Route[] = [
 
   get(/^\/setup\/([\w-]+)$/, (ctx) => {
     const { token, link, person } = linkPerson(ctx, 'setup');
-    show(ctx, setupPage(person, token, link));
+    show(ctx, setupPage(ctx.auth.config, person, token, link));
   }),
   postJson(/^\/setup\/([\w-]+)\/options$/, async (ctx) => {
     const { person } = linkPerson(ctx, 'setup');
@@ -336,7 +314,6 @@ const publicRoutes: Route[] = [
 
 /** The service: its own pages first, then oidc-provider for everything OpenID Connect. */
 export function createApp(auth: Auth) {
-  const files = staticFiles();
   const routes = [...publicRoutes, ...adminRoutes];
   const provide = auth.provider.callback();
 
@@ -379,13 +356,20 @@ export function createApp(auth: Auth) {
   return async function handle(req: Req, res: Res) {
     const url = new URL(req.url ?? '/', auth.config.issuer);
 
-    const file = url.pathname.startsWith('/static/') && files.get(url.pathname.slice(8));
+    const file = url.pathname.startsWith('/static/') && staticFiles.get(url.pathname.slice(8));
     if (file && (req.method === 'GET' || req.method === 'HEAD')) {
+      const etag = `"${file.hash}"`;
       res.setHeader('Content-Type', file.type);
-      res.setHeader('Cache-Control', 'no-cache');
-      res.setHeader('ETag', file.etag);
+      // What is asked for by its hash (static.ts) can't change; browsers check all else each time.
+      res.setHeader(
+        'Cache-Control',
+        url.searchParams.get('v') === file.hash
+          ? 'public, max-age=31536000, immutable'
+          : 'no-cache',
+      );
+      res.setHeader('ETag', etag);
       res.setHeader('X-Content-Type-Options', 'nosniff');
-      if (req.headers['if-none-match'] === file.etag) {
+      if (req.headers['if-none-match'] === etag) {
         res.statusCode = 304;
         res.end();
       } else {

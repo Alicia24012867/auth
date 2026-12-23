@@ -1,6 +1,6 @@
 # 登录服务 auth.nymphilia.com
 
-nymphilia.com 和以后的应用都在这里登录。它是标准的 OpenID Connect 服务，协议部分交给通过 OpenID 官方认证的 [oidc-provider](https://github.com/panva/node-oidc-provider)；邀请、通行密钥和管理页是自己写的。Node 24 直接运行 TypeScript，数据存在 SQLite 里。
+nymphilia.com 这个域名下所有需要登录的网页都在这里登录，博客只是其中一个应用。它是标准的 OpenID Connect 服务，协议部分交给通过 OpenID 官方认证的 [oidc-provider](https://github.com/panva/node-oidc-provider)；邀请、通行密钥和管理页是自己写的。Node 24 直接运行 TypeScript，数据存在 SQLite 里。`auth/` 自成一体：字体、图片和样式都是自己的，不读仓库里的其他部分。
 
 ## 怎么登录
 
@@ -52,14 +52,21 @@ ssh nyc docker exec auth node src/cli.ts people                   # 列出所有
 cd auth
 npm ci
 npm run dev      # http://localhost:3000，数据在 auth/data/，不进仓库
-npm run check    # 格式、类型、资源副本检查和全部测试；通行密钥测试需要 Chrome
+npm run check    # 格式、类型和全部测试；通行密钥测试需要 Chrome
 npm run format   # 按仓库根目录的 Prettier 设置排版代码
-npm run assets   # 网站的字体样式或图标改动后，更新 public/ 里的副本
 ```
 
 本地第一次使用时运行 `node src/cli.ts bootstrap --name <名字>`。
 
-页面的样子写在 `public/style.css`：与网站相同的天空、云、花瓣、小花和花体标题，跟随系统的浅色或深色；登录卡片浮在整屏的天空上，管理页只在标题后面有一段。颜色与图形是网站 `web/src/styles/global.css`、`clouds.svg` 和 `flower.svg` 的副本，网站改动后在这里同步。系统开启减少动态效果时全部静止。
+### 页面的样子
+
+云海上立着一扇门，跟随系统的浅色或深色，是白天或夜里。没登录时门关着；通行密钥验证成功后门先打开，约 1.7 秒后再去应用；登出时门关上。门后的几座小岛上各有一扇小门，就是这个域名下的各个应用。所以页面上的话也只说整个域名，不提哪一个应用，除非正是它请人登录。
+
+- 门的状态写在 `data-door` 里：`shut`、`opens`、`open`、`closes`，由每一页的 `door` 决定（`src/html.ts`），动画在 `public/style.css`。系统开启减少动态效果时全部静止，也不等门打开。
+- 画在 `art/`，提示词见 [art/README.md](art/README.md)。换画后运行 `python3 scripts/door.py`，它裁出门板和门洞里的风景，写进 `public/`。
+- 字体在 `public/fonts/`，只有拉丁字母；其他文字（比如中文名字）用系统字体。
+- 图片和字体的地址带着内容的哈希（`src/static.ts`），浏览器长期保存，内容变了地址也变。新增文件时在那里登记。
+- 左上角的名字取自 `AUTH_RP_NAME` 第一个点之前的部分。管理页没有门，只在标题后面有一段天空。
 
 页面写在 `html` 模板字符串里，由手工排版：仓库的 `.prettierrc.json` 让 Prettier 不改动 `auth/` 里模板的内容，否则页面里的空白会变。
 
@@ -68,7 +75,7 @@ npm run assets   # 网站的字体样式或图标改动后，更新 public/ 里�
 | `AUTH_ISSUER`  | `http://localhost:3000`  | 服务自己的地址；服务器上是 `https://auth.nymphilia.com` |
 | `AUTH_RP_ID`   | issuer 的域名            | 通行密钥所属的域名；服务器上是 `nymphilia.com`          |
 | `AUTH_HOME`    | `https://nymphilia.com/` | 登录页“返回网站”的去处，也是直接在这里登录后的去处      |
-| `AUTH_RP_NAME` | `nymphilia.com`          | 密码管理器里通行密钥旁显示的名字                        |
+| `AUTH_RP_NAME` | `nymphilia.com`          | 密码管理器里通行密钥旁和各页上显示的名字                |
 | `AUTH_DATA`    | `data`                   | 数据库和密钥所在的文件夹                                |
 | `PORT`         | `3000`                   | 端口                                                    |
 
@@ -94,7 +101,8 @@ DigitalOcean 的 Backups 会把它们一起备份。丢了 `keys.json`，应用�
 | `src/main.ts`、`src/config.ts`                                       | 启动和退出、每小时清理过期数据；从环境变量读取配置             |
 | `src/provider.ts`                                                    | oidc-provider 的设置：令牌时长、身份信息、登出页               |
 | `src/app.ts`、`src/routes.ts`、`src/http.ts`                         | 请求处理、页面路由、安全头和跨站请求检查                       |
-| `src/pages.ts`、`src/html.ts`、`public/`                             | 页面和样式，沿用网站的字体和配色                               |
+| `src/pages.ts`、`src/html.ts`、`src/static.ts`、`public/`            | 页面、样式、图片和字体                                         |
+| `art/`、`scripts/door.py`                                            | 门的原画和提示词；把门板和门后的风景裁出来                     |
 | `src/admin.ts`                                                       | 管理页                                                         |
 | `src/people.ts`、`src/devices.ts`、`src/passkeys.ts`、`src/links.ts` | 人和分组、设备、通行密钥、邀请和设置链接                       |
 | `src/sessions.ts`、`src/apps.ts`                                     | 结束会话并通知应用；登记的应用                                 |

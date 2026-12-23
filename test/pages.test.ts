@@ -138,7 +138,8 @@ test('pages carry a strict content policy, on the provider’s pages too', async
     assert.match(policy, /default-src 'none'/, path);
     assert.match(policy, /script-src 'self'/, path);
     assert.match(policy, /frame-ancestors 'none'/, path);
-    assert.match(policy, /font-src https:\/\/nymphilia\.com/, path);
+    assert.match(policy, /font-src 'self'/, path);
+    assert.doesNotMatch(policy, /https?:/, `${path} loads nothing from elsewhere`);
     assert.equal(response.headers.get('x-content-type-options'), 'nosniff', path);
     assert.equal(response.headers.get('referrer-policy'), 'same-origin', path);
     assert.match(response.headers.get('cache-control') ?? '', /no-store/, path);
@@ -179,9 +180,50 @@ test('static files revalidate by their hash', async () => {
   assert.equal(again.status, 304);
   const library = await (await fetch(`${service.issuer}/static/webauthn.js`)).text();
   assert.match(library, /SimpleWebAuthnBrowser/);
-  const fonts = await (await fetch(`${service.issuer}/static/fonts.css`)).text();
-  assert.match(fonts, /url\('https:\/\/nymphilia\.com\/fonts\//);
   assert.equal((await fetch(`${service.issuer}/static/nope.css`)).status, 404);
+});
+
+test('pictures and fonts are the service’s own, and kept for good by their hash', async () => {
+  const page = await (await fetch(`${service.issuer}/login`)).text();
+  const fonts = await (await fetch(`${service.issuer}/static/fonts.css`)).text();
+  const pictures = [...page.matchAll(/(?:src|srcset)="([^"]+\.(avif|webp)[^"]*)"/g)];
+  const faces = [...fonts.matchAll(/url\('([^']+\.(woff2)[^']*)'\)/g)];
+  assert.equal(pictures.length, 12, 'the door, its leaf and what is beyond, by day and by night');
+  assert.ok(faces.length > 0);
+  for (const [, address, kind] of [...pictures, ...faces]) {
+    assert.match(address!, /^\/static\/[\w/-]+\.\w+\?v=[\w-]{16}$/);
+    const response = await fetch(service.issuer + address);
+    assert.equal(response.status, 200, address);
+    assert.equal(
+      response.headers.get('content-type'),
+      kind === 'woff2' ? 'font/woff2' : `image/${kind}`,
+    );
+    assert.equal(response.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+    assert.ok((await response.arrayBuffer()).byteLength > 1000, address);
+  }
+  // A page from before an update asks for what is no longer there, and must not keep the new one.
+  const [stale] = pictures[0]![1]!.split('?');
+  for (const address of [stale!, `${stale}?v=another`]) {
+    const response = await fetch(service.issuer + address);
+    assert.equal(response.status, 200, address);
+    assert.equal(response.headers.get('cache-control'), 'no-cache', address);
+  }
+});
+
+test('the door is shut to whoever isn’t signed in, and opens when they are', async () => {
+  const browser = new Browser(service.issuer);
+  const door = async (path: string, init?: Parameters<typeof browser.request>[1]) =>
+    /data-door="(\w+)"/.exec(await (await browser.request(path, init)).text())?.[1];
+  const ren = addPerson(service.auth, 'Ren', ['friends']);
+  const invite = createLink(service.auth.db, ren.id, 'invite', 86400);
+  assert.equal(await door('/login'), 'shut');
+  assert.equal(await door('/nope'), 'shut');
+  assert.equal(await door(invite.path), 'shut');
+  await browser.request(invite.path, { form: {} });
+  assert.equal(await door('/welcome'), 'opens');
+  assert.equal(await door('/account'), 'open');
+  assert.equal(await door('/logout', { form: {} }), 'closes');
+  assert.equal(await door('/login'), 'shut');
 });
 
 test('the shell makes the first administrator, once', async () => {

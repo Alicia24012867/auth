@@ -30,6 +30,15 @@
     return error?.message || 'Something went wrong. Please try again.';
   };
 
+  // The door in the painting opens before the page goes on to what is beyond it.
+  const openDoor = async () => {
+    const door = document.querySelector('[data-door="shut"]');
+    if (!door) return;
+    door.dataset.door = 'opens';
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    await new Promise((resolve) => setTimeout(resolve, 1700));
+  };
+
   buttons.forEach((button) =>
     button.addEventListener('click', async () => {
       const { passkey: ceremony, endpoint, next } = button.dataset;
@@ -43,6 +52,8 @@
             : await library.startAuthentication({ optionsJSON: options });
         say(ceremony === 'register' ? 'Saving your passkey…' : 'Signing in…');
         const result = await post(`${endpoint}/verify`, { ceremony: id, response, next });
+        say("You're in.");
+        await openDoor();
         location.assign(result.redirect);
       } catch (error) {
         button.disabled = false;
