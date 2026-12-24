@@ -1,0 +1,330 @@
+// One story from the first link to the last sign-out: each test goes on where the one before ended.
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import * as oidc from 'openid-client';
+import { Chrome } from './chrome.js';
+import { eventually, fromNyc, startApp, startService } from './service.js';
+
+const password = 'lanterns over the quiet sea';
+const make = '[data-passkey="make"]';
+const use = '[data-passkey="use"]';
+
+let service, app, chrome;
+/** Alicia's computer, Mei's, and one that is used by both. */
+let alicia, mei, shared;
+let secret;
+
+before(async () => {
+  [service, app, chrome] = await Promise.all([startService(), startApp(), Chrome.launch()]);
+  [alicia, mei, shared] = [await chrome.newPage(), await chrome.newPage(), await chrome.newPage()];
+});
+after(async () => {
+  await chrome?.close();
+  await service?.stop();
+  await app?.stop();
+});
+
+const at = (place) => service.at(place);
+const says = async (page, words) => assert.match(await page.text(), words);
+
+/** Presses a button that asks “Really?” first. */
+async function surely(page, selector) {
+  await page.click(selector);
+  await page.waitFor(`document.querySelector('.sure')?.innerText === 'Really?'`);
+  await page.click(selector);
+}
+
+test('the first link makes an administrator with a passkey', async () => {
+  await alicia.goto(service.firstLink);
+  await says(alicia, /Alicia/);
+  await alicia.click(make);
+  await alicia.waitFor(`document.querySelector('[data-door="opens"]')`);
+  await alicia.arrives('/welcome');
+
+  const [passkey, ...others] = await alicia.passkeys();
+  assert.equal(others.length, 0);
+  assert.ok(passkey.isResidentCredential, 'it can sign in without a name');
+  const id = Buffer.from(passkey.userHandle, 'base64').toString();
+  assert.ok(service.run('people').startsWith(`${id}  Alicia  admin`));
+
+  await alicia.goto(service.firstLink);
+  await says(alicia, /used/);
+});
+
+test('she signs out, and in again with the passkey', async () => {
+  // With a finger on the sensor, the browser's own offer would sign her in at once.
+  await alicia.presence(false);
+  await alicia.goto(at('/account'));
+  await alicia.click('form[action="/logout"] button');
+  await alicia.arrives('/signed-out');
+  await alicia.goto(at('/admin'));
+  await alicia.arrives('/login');
+  await alicia.click(use);
+  await alicia.presence(true);
+  await alicia.waitFor(`document.querySelector('[data-door="opens"]')`);
+  await alicia.arrives('/admin');
+});
+
+test('the browser offers the passkey in the email field by itself', async () => {
+  await alicia.forgetCookies();
+  await alicia.goto(at('/account'));
+  await alicia.arrives('/account');
+  await alicia.goto(at('/admin'));
+  await says(alicia, /People/);
+});
+
+let letter;
+test('she writes a letter to someone new', async () => {
+  await alicia.goto(at('/admin/people/new'));
+  await alicia.fill('[name=name]', 'Mei');
+  await alicia.click('[name=groups][value=family]');
+  await alicia.click('[name=groups][value=friends]:checked');
+  await alicia.click('main form [type=submit]');
+  await alicia.waitFor(`document.querySelector('.once input')`);
+  letter = await alicia.evaluate(`document.querySelector('.once input').value`);
+  assert.ok(letter.startsWith(at('/join/')), letter);
+});
+
+test('the letter takes an email and a password', async () => {
+  await mei.goto(letter);
+  await says(mei, /Mei/);
+  await mei.click('details summary');
+  await mei.fill('[name=email]', 'mei@example.com');
+  await mei.fill('[name=password]', 'password12');
+  await mei.press('Enter');
+  await mei.waitFor(`document.querySelector('.bad')?.innerText.includes('don’t belong together')`);
+  await mei.fill('[name=password]', password);
+  await mei.press('Enter');
+  await mei.arrives('/welcome');
+  await says(mei, /Mei/);
+});
+
+test('she adds a passkey later, once she has shown who she is', async () => {
+  await mei.presence(false);
+  service.sql(`UPDATE devices SET proven_at = proven_at - 3600`);
+  await mei.goto(at('/account'));
+  await mei.waitFor(`document.querySelector('${make}')`);
+  await mei.click(make);
+  await mei.arrives('/login');
+  await says(mei, /still you, Mei/);
+  await mei.fill('[name=password]', 'not my password');
+  await mei.press('Enter');
+  await mei.waitFor(`document.querySelector('.bad')?.innerText.includes('don’t belong together')`);
+  await mei.fill('[name=password]', password);
+  await mei.press('Enter');
+  await mei.arrives('/account');
+  await mei.presence(true);
+  await mei.click(make);
+  await mei.waitFor(`document.querySelectorAll('form[action*="/passkeys/"]').length === 1`);
+  assert.equal((await mei.passkeys()).length, 1);
+});
+
+test('both ways lead in on a new device', async () => {
+  await mei.presence(false);
+  await mei.forgetCookies();
+  await mei.goto(at('/account'));
+  await mei.arrives('/login');
+  await mei.fill('[name=email]', 'MEI@example.com');
+  await mei.fill('[name=password]', password);
+  await mei.press('Enter');
+  await mei.arrives('/account');
+  await mei.forgetCookies();
+  await mei.goto(at('/account'));
+  await mei.arrives('/login');
+  await mei.click(use);
+  await mei.presence(true);
+  await mei.arrives('/account');
+});
+
+test('without scripts there is still the password', async () => {
+  await shared.send('Emulation.setScriptExecutionDisabled', { value: true });
+  await shared.goto(at('/account'));
+  await shared.arrives('/login');
+  await shared.fill('[name=email]', 'mei@example.com');
+  await shared.fill('[name=password]', 'not my password');
+  await shared.press('Enter');
+  await shared.waitFor(`document.querySelector('.bad')?.innerText.includes('don’t belong')`);
+  await shared.fill('[name=password]', password);
+  await shared.press('Enter');
+  await shared.arrives('/account');
+  await shared.send('Emulation.setScriptExecutionDisabled', { value: false });
+});
+
+// An application, by the client that is certified for the standard.
+
+let config;
+/** Starts a sign-in as the app does; `finish` trades what comes back for tokens. */
+async function authorize(more = {}) {
+  const verifier = oidc.randomPKCECodeVerifier();
+  const [expectedState, expectedNonce] = [oidc.randomState(), oidc.randomNonce()];
+  const url = oidc.buildAuthorizationUrl(config, {
+    redirect_uri: `${app.origin}/callback`,
+    scope: 'openid profile email groups',
+    state: expectedState,
+    nonce: expectedNonce,
+    code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
+    code_challenge_method: 'S256',
+    ...more,
+  });
+  const checks = {
+    pkceCodeVerifier: verifier,
+    expectedState,
+    expectedNonce,
+    idTokenExpected: true,
+  };
+  const finish = async (page) => {
+    await page.waitFor(`location.href.startsWith('${app.origin}/callback')`);
+    return oidc.authorizationCodeGrant(config, new URL(await page.url()), checks);
+  };
+  return { url: url.href, finish };
+}
+
+test('an app is registered, and shown its secret once', async () => {
+  await alicia.goto(at('/admin/apps/new'));
+  await alicia.fill('[name=name]', 'The blog');
+  await alicia.fill('[name=id]', 'blog');
+  await alicia.fill('[name=redirect_uris]', `${app.origin}/callback`);
+  await alicia.fill('[name=post_logout_redirect_uris]', `${app.origin}/`);
+  await alicia.fill('[name=backchannel_logout_uri]', `${app.origin}/sign-out`);
+  await alicia.click('[name=native]');
+  await alicia.click('main form [type=submit]');
+  await alicia.waitFor(`document.querySelector('.once input')`);
+  secret = await alicia.evaluate(`document.querySelector('.once input').value`);
+  const way = oidc.ClientSecretBasic(secret);
+  // Signatures are checked, although the tokens come straight from the service.
+  const execute = [oidc.allowInsecureRequests, oidc.enableNonRepudiationChecks];
+  config = await oidc.discovery(new URL(service.origin), 'blog', secret, way, { execute });
+});
+
+let tokens;
+test('someone signs in on the way to the app', async () => {
+  await mei.presence(false);
+  await mei.forgetCookies();
+  const { url, finish } = await authorize();
+  await mei.goto(url);
+  await mei.arrives('/login');
+  await says(mei, /Sign in to The blog/);
+  await mei.click(use);
+  await mei.presence(true);
+  tokens = await finish(mei);
+  const claims = tokens.claims();
+  assert.deepEqual([claims.name, claims.groups, claims.amr], ['Mei', ['family'], ['passkey']]);
+  const known = await oidc.fetchUserInfo(config, tokens.access_token, claims.sub);
+  assert.equal(known.email, 'mei@example.com');
+
+  // The next time there is no page in between.
+  const again = await authorize({ prompt: 'none' });
+  await mei.goto(again.url);
+  assert.equal((await again.finish(mei)).claims().sid, claims.sid);
+});
+
+test('the app refreshes its tokens, and hands them back', async () => {
+  const fresh = await oidc.refreshTokenGrant(config, tokens.refresh_token);
+  assert.equal(fresh.claims().sub, tokens.claims().sub);
+  await oidc.tokenRevocation(config, fresh.access_token);
+  const { sub } = tokens.claims();
+  await assert.rejects(oidc.fetchUserInfo(config, fresh.access_token, sub), { status: 401 });
+  await oidc.fetchUserInfo(config, tokens.access_token, sub);
+});
+
+test('someone else signs in at the app, on the same browser', async () => {
+  // Alicia carries her passkey to Mei's computer, as on a phone or a key ring.
+  const [passkey] = await alicia.passkeys();
+  const { authenticatorId } = mei;
+  await mei.send('WebAuthn.clearCredentials', { authenticatorId });
+  await mei.send('WebAuthn.addCredential', { authenticatorId, credential: passkey });
+  await mei.presence(false);
+  const { url, finish } = await authorize({ prompt: 'login' });
+  await mei.goto(url);
+  await says(mei, /still you, Mei/);
+  await mei.click(use);
+  await mei.presence(true);
+  assert.equal((await finish(mei)).claims().name, 'Alicia');
+  // What Mei had there is over, and the app was told.
+  const { sid } = tokens.claims();
+  await eventually(() => app.heard.some((token) => read(token).sid === sid));
+  await assert.rejects(oidc.refreshTokenGrant(config, tokens.refresh_token), {
+    error: 'invalid_grant',
+  });
+});
+
+const read = (token) => JSON.parse(Buffer.from(token.split('.')[1], 'base64url'));
+
+test('someone signs out from the app', async () => {
+  const { url, finish } = await authorize();
+  await mei.goto(url);
+  const { id_token } = await finish(mei);
+  const leave = oidc.buildEndSessionUrl(config, {
+    id_token_hint: id_token,
+    post_logout_redirect_uri: `${app.origin}/`,
+    state: 'bye',
+  });
+  await mei.presence(false);
+  await mei.goto(leave.href);
+  await says(mei, /Sign out of everything/);
+  await mei.click('[name=all]');
+  await mei.waitFor(`location.href === '${app.origin}/?state=bye'`);
+  await mei.goto(at('/account'));
+  await mei.arrives('/login');
+});
+
+test('someone goes back to the app without signing in', async () => {
+  const { url, finish } = await authorize();
+  await mei.goto(url);
+  await mei.arrives('/login');
+  await mei.click('.leave a');
+  await assert.rejects(finish(mei), { error: 'access_denied' });
+});
+
+test('a trusted network leads straight to the app', async () => {
+  await shared.forgetCookies();
+  await alicia.goto(at('/admin/networks'));
+  await alicia.evaluate(`{
+    const list = document.querySelector('[name=person]');
+    list.value = [...list.options].find((option) => option.text === 'Mei').value;
+  }`);
+  await alicia.click('main form [type=submit]');
+  await alicia.waitFor(`document.querySelector('[name=person]').selectedOptions[0].text === 'Mei'`);
+  await shared.presence(false);
+  await shared.send('Network.setExtraHTTPHeaders', { headers: fromNyc(service.proxyKey) });
+  const { url, finish } = await authorize();
+  await shared.goto(url);
+  const { name, amr } = (await finish(shared)).claims();
+  assert.deepEqual([name, amr], ['Mei', ['network']]);
+  // Signing out is meant: the network doesn't bring her back by itself.
+  await shared.goto(at('/account'));
+  await shared.click('form[action="/logout"] button');
+  await shared.arrives('/signed-out');
+  await shared.goto(at('/account'));
+  await shared.arrives('/login');
+  await shared.click('form[action="/login/network"] button');
+  await shared.arrives('/account');
+  // Away from the network there is nothing left of it.
+  await shared.send('Network.setExtraHTTPHeaders', { headers: {} });
+  await shared.goto(at('/account'));
+  await shared.arrives('/login');
+});
+
+test('someone who is turned off is out everywhere', async () => {
+  const { url, finish } = await authorize();
+  await mei.goto(url);
+  await mei.arrives('/login');
+  await mei.fill('[name=email]', 'mei@example.com');
+  await mei.fill('[name=password]', password);
+  await mei.press('Enter');
+  const last = await finish(mei);
+  const { sub, sid } = last.claims();
+  await alicia.goto(at(`/admin/people/${sub}`));
+  await surely(alicia, `form[action$="/off"] button`);
+  await alicia.waitFor(`document.querySelector('form[action$="/on"]')`);
+  await eventually(() => app.heard.some((token) => read(token).sid === sid));
+  await assert.rejects(oidc.refreshTokenGrant(config, last.refresh_token), {
+    error: 'invalid_grant',
+  });
+  await mei.goto(at('/account'));
+  await mei.arrives('/login');
+});
+
+test('no page upset the browser', () => {
+  for (const page of [alicia, mei, shared]) assert.deepEqual(page.complaints, []);
+});

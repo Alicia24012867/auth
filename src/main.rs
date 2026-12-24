@@ -2,7 +2,7 @@
 
 use std::{process::ExitCode, time::Duration};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
 use auth::{
     Service,
     config::Config,
@@ -13,7 +13,7 @@ use auth::{
     web, when,
 };
 use tokio::{
-    net::{TcpListener, TcpStream},
+    net::TcpStream,
     signal::unix::{SignalKind, signal},
 };
 
@@ -53,13 +53,7 @@ fn main() -> ExitCode {
 async fn serve() -> Result<()> {
     let auth = Service::new(Config::from_env()?)?;
     let port = auth.config.port;
-    let listener = match TcpListener::bind(("::", port)).await {
-        Ok(listener) => listener,
-        // Where there is no IPv6.
-        Err(_) => TcpListener::bind(("0.0.0.0", port))
-            .await
-            .with_context(|| format!("can't listen on port {port}"))?,
-    };
+    let listener = web::listen(port).await?;
     println!("auth: {}, listening on {port}", auth.config.issuer);
     let sweeping = auth.clone();
     tokio::spawn(async move {

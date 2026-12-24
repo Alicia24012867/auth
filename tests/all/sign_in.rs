@@ -1,6 +1,6 @@
 //! Signing in with a passkey or a password, and signing out.
 
-use auth::db::HOUR;
+use auth::db::{DAY, HOUR};
 use serde_json::json;
 
 use crate::site::{Key, PASSWORD, SURE, Site, UNSURE};
@@ -86,6 +86,23 @@ async fn an_email_and_a_password_sign_in() {
     done.goes_to("/account");
     assert!(done.cookies[0].contains("Max-Age=31536000"), "{:?}", done.cookies);
     assert_eq!(browser.is().await.as_deref(), Some("Mei Lin"));
+
+    // Showing it once more doesn't shorten that, and their email is there already.
+    let page = browser.open("/login?again=1").await;
+    page.says(200, "Is it still you, Mei Lin?").says(200, r#"value="mei@example.com""#);
+    assert!(!page.text.contains("Keep me signed in"));
+    let form = [("email", "mei@example.com"), ("password", PASSWORD), ("again", "1")];
+    let done = browser.submit("/login", &form).await;
+    let kept: i64 = done.cookies[0]
+        .split_once("Max-Age=")
+        .unwrap()
+        .1
+        .split(';')
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!((365 * DAY - 60..=365 * DAY).contains(&kept), "{kept}");
 
     // Without “Keep me signed in”: until the browser closes, and no longer than half a day.
     let browser = site.browser();

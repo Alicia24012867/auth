@@ -69,9 +69,12 @@ pub fn sign_in(config: &Config, ask: &SignIn) -> Page {
                     @if ask.again.is_some() { input type="hidden" name="again" value="1"; }
                     (credentials(ask.email, false))
                     div.keep {
-                        label.check {
-                            input type="checkbox" name="keep";
-                            span { "Keep me signed in" }
+                        // Whoever is signed in already stays so for as long as before.
+                        @if ask.again.is_none() {
+                            label.check {
+                                input type="checkbox" name="keep";
+                                span { "Keep me signed in" }
+                            }
                         }
                         button.button.button-ghost type="submit" { "Sign in" }
                     }

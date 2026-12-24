@@ -147,7 +147,8 @@ pub struct Keep {
 }
 
 /// Signs this browser in as `person`, in place of whoever was signed in here. With `keep`, it stays
-/// signed in for a year.
+/// signed in for a year; without, for 12 hours or, if it is the same person again, for as long as
+/// it would have been anyway.
 pub fn sign_in(
     auth: &Service,
     visitor: &Visitor,
@@ -156,17 +157,19 @@ pub fn sign_in(
     keep: bool,
 ) -> Result<Keep> {
     let time = now();
-    let keep = keep && proof != Proof::Network;
-    let expires_at = time + if keep { YEAR } else { 12 * HOUR };
     let secret = secrets::random(32);
     let hash = secrets::hash(&secret);
     let passkey_at = (proof == Proof::Passkey).then_some(time);
+    let mut expires_at = time + if keep { YEAR } else { 12 * HOUR };
     let (id, endings) = auth.db.change(|db| {
         let mut endings = Vec::new();
         let ip = visitor.ip.map(|ip| ip.to_string());
         if let Some(previous) = of_cookie(db, visitor)? {
             if previous.person_id == person.id {
-                // The same person again: the device goes on, with a new secret.
+                // The device goes on, with a new secret.
+                if previous.proof != Proof::Network {
+                    expires_at = expires_at.max(previous.expires_at);
+                }
                 db.execute(
                     "UPDATE devices SET secret_hash = ?, method = ?, seen_at = ?5, proven_at = ?5,
                        expires_at = ?3, passkey_at = coalesce(?4, passkey_at), ip = ?6, label = ?7
@@ -206,7 +209,9 @@ pub fn sign_in(
         Ok((id, endings))
     })?;
     auth.tell(endings);
-    Ok(Keep { value: format!("{id}.{secret}"), max_age: keep.then_some(YEAR) })
+    // What is meant for this visit alone is forgotten as soon as the browser closes.
+    let lasts = expires_at - time;
+    Ok(Keep { value: format!("{id}.{secret}"), max_age: (lasts > 12 * HOUR).then_some(lasts) })
 }
 
 /// Forgets a device, and with it all that applications hold because of it. They hear of it once the

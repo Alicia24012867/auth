@@ -14,7 +14,7 @@ pub mod visitor;
 
 use std::{net::SocketAddr, time::Duration};
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, Request, State},
@@ -95,6 +95,16 @@ pub fn router(auth: Auth) -> Router {
         .layer(DefaultBodyLimit::max(64 * 1024))
         .layer(from_fn_with_state(auth.clone(), guard))
         .with_state(auth)
+}
+
+/// On every address of this machine, where Caddy or a browser may ask for it.
+pub async fn listen(port: u16) -> Result<TcpListener> {
+    let listener = match TcpListener::bind(("::", port)).await {
+        Ok(listener) => Ok(listener),
+        // Where there is no IPv6.
+        Err(_) => TcpListener::bind(("0.0.0.0", port)).await,
+    };
+    listener.with_context(|| format!("can't listen on port {port}"))
 }
 
 /// Answers on `listener` until `stop`, and then finishes what is under way.

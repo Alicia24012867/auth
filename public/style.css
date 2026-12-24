@@ -954,6 +954,10 @@ input[type='checkbox'] {
   gap: 16px;
 }
 
+.keep > :only-child {
+  margin-left: auto;
+}
+
 /* How to sign in from now on, as someone chooses it when they first come. */
 .choices {
   display: grid;

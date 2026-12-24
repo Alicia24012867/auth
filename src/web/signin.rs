@@ -102,17 +102,18 @@ fn sign_in_form(
     let next = local_path(way.get("next"));
     let request = Request::in_path(auth, next);
     let network = network_person(auth, visitor)?;
-    let again = way.has("again");
+    let again = signed_in.filter(|_| way.has("again")).map(|signed_in| &signed_in.person);
+    let email = again.and_then(|person| person.email.as_deref()).unwrap_or_default();
     let page = pages::signin::sign_in(
         &auth.config,
         &SignIn {
             app: request.as_ref().map(|request| request.app.settings.name.as_str()),
             next,
-            again: signed_in.filter(|_| again).map(|signed_in| signed_in.person.name.as_str()),
+            again: again.map(|person| person.name.as_str()),
             admin: is_admin_page(next),
-            network: network.filter(|_| !again).map(|person| person.name),
+            network: network.filter(|_| !way.has("again")).map(|person| person.name),
             cancel: request.as_ref().map(|request| request.cancelled(auth)),
-            email: way.text("email").unwrap_or_default(),
+            email: way.text("email").unwrap_or(email),
             trouble,
         },
     );
