@@ -11,13 +11,13 @@ const make = '[data-passkey="make"]';
 const use = '[data-passkey="use"]';
 
 let service, app, chrome;
-/** Alicia's computer, Mei's, and one that is used by both. */
-let alicia, mei, shared;
+/** Alicia's computer, Mei's, one that is used by both, and Mei's phone. */
+let alicia, mei, shared, phone;
 let secret;
 
 before(async () => {
   [service, app, chrome] = await Promise.all([startService(), startApp(), Chrome.launch()]);
-  [alicia, mei, shared] = [await chrome.newPage(), await chrome.newPage(), await chrome.newPage()];
+  [alicia, mei, shared, phone] = await Promise.all([1, 2, 3, 4].map(() => chrome.newPage()));
 });
 after(async () => {
   await chrome?.close();
@@ -133,6 +133,39 @@ test('both ways lead in on a new device', async () => {
   await mei.arrives('/login');
   await mei.touch(use);
   await mei.arrives('/account');
+});
+
+test('on a phone, the keyboard hides neither the button, nor what is wrong, nor the door', async () => {
+  const size = { width: 390, height: 760, deviceScaleFactor: 2, mobile: true };
+  await phone.send('Emulation.setDeviceMetricsOverride', size);
+  // This browser has no keyboard on its screen. The page is only told of one while she writes, and
+  // made longer by as much, as phones do.
+  const source = `
+    const view = Object.defineProperties(new EventTarget(), {
+      scale: { value: 1 },
+      pageTop: { get: () => scrollY },
+      height: { get: () => (document.activeElement?.matches('input') ? 380 : innerHeight) },
+    });
+    Object.defineProperty(window, 'visualViewport', { value: view });
+    addEventListener('DOMContentLoaded', () => (document.body.style.paddingBottom = '380px'));`;
+  await phone.send('Page.addScriptToEvaluateOnNewDocument', { source });
+  const inSight = (selector) =>
+    phone.waitFor(`document.querySelector('${selector}').getBoundingClientRect().bottom < 380`);
+
+  await phone.goto(at('/account'));
+  await phone.arrives('/login');
+  await phone.fill('[name=email]', 'mei@example.com');
+  await inSight('form [type=submit]');
+  await phone.fill('[name=password]', 'not my password');
+  await phone.press('Enter');
+  await phone.waitFor(
+    `document.querySelector('.bad')?.innerText.includes('don’t belong together')`,
+  );
+  await inSight('form .bad');
+  await phone.fill('[name=password]', password);
+  await phone.press('Enter');
+  await phone.waitFor(`document.querySelector('[data-door="opens"]') && scrollY === 0`);
+  await phone.arrives('/account');
 });
 
 test('without scripts there is still the password', async () => {
@@ -342,5 +375,5 @@ test('someone who is turned off is out everywhere', async () => {
 });
 
 test('no page upset the browser', () => {
-  for (const page of [alicia, mei, shared]) assert.deepEqual(page.complaints, []);
+  for (const page of [alicia, mei, shared, phone]) assert.deepEqual(page.complaints, []);
 });

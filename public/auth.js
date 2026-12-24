@@ -10,7 +10,35 @@
     if (!line) return;
     line.textContent = text;
     line.classList.toggle('bad', bad);
+    settle();
   };
+
+  // The keyboard of a phone covers half a form, and Safari takes every touch in the strip above it
+  // for its own bar. So the page moves on until the button is clear of both, and what is said below
+  // it, if the field that they are writing in can stay in view.
+  const view = window.visualViewport;
+  const makeRoom = () => {
+    const field = document.activeElement;
+    const line = field?.form?.querySelector('[data-status]');
+    const last = line?.textContent ? line : field?.form?.querySelector('[type="submit"]');
+    if (!last || !view || view.scale > 1.01 || innerHeight - view.height < 100) return;
+    // Browsers don't agree on what their positions start from, only on where the page does.
+    const seen = scrollY - view.pageTop;
+    const hidden = last.getBoundingClientRect().bottom + 14 + seen - view.height;
+    const room = field.getBoundingClientRect().top - 40 + seen;
+    if (hidden > 1 && hidden < room) {
+      // Not scrollIntoView: in Safari it knows nothing of the keyboard.
+      scrollBy({ top: hidden, behavior: still ? 'auto' : 'smooth' });
+    }
+  };
+  // Only once the browser's own scrolling is over.
+  let settling;
+  const settle = () => {
+    clearTimeout(settling);
+    settling = setTimeout(makeRoom, 350);
+  };
+  view?.addEventListener('resize', settle);
+  document.addEventListener('focusin', settle);
 
   // Every answer is JSON: where to go next, or what is wrong.
   const post = async (url, body) => {
@@ -25,15 +53,25 @@
     return answer;
   };
 
-  // The door in the painting opens before the page goes on to what is beyond it.
+  // The door in the painting opens before the page goes on to what is beyond it, unless the next page
+  // has a door too. On a phone it is at the top of the page, out of sight for whoever has just written
+  // in the form, so the keyboard goes and the page moves up.
   const go = async (place) => {
     const door = document.querySelector('[data-door="shut"]');
-    if (door && !place.startsWith('/login')) {
+    if (door && !/^\/(login|welcome)\b/.test(place)) {
       door.dataset.door = 'opens';
-      if (!still) await new Promise((resolve) => setTimeout(resolve, 1700));
+      if (!still) {
+        document.activeElement?.blur();
+        scrollTo({ top: 0, behavior: 'smooth' });
+        await new Promise((resolve) => setTimeout(resolve, 1700));
+      }
     }
     location.assign(place);
   };
+
+  // A page that comes back just as they left it may not be true any more: the letter has been used,
+  // or they have signed out since.
+  addEventListener('pageshow', (event) => event.persisted && location.reload());
 
   // Passkeys travel as JSON, their bytes as base64url. New browsers translate it themselves.
   const passkeys = window.PublicKeyCredential;
@@ -129,9 +167,8 @@
         await go(redirect);
       } catch (error) {
         say(button, explain(error), true);
-        offer();
-      } finally {
         button.disabled = false;
+        offer();
       }
     });
   });
@@ -149,8 +186,8 @@
         await go(redirect);
       } catch (error) {
         say(form, error.message || oops, true);
+        button.disabled = false;
       }
-      button.disabled = false;
     }),
   );
 
