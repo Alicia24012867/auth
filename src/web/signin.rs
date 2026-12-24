@@ -101,7 +101,9 @@ fn sign_in_form(
 ) -> Result<Response> {
     let next = local_path(way.get("next"));
     let request = Request::in_path(auth, next);
-    let network = network_person(auth, visitor)?;
+    let admin = is_admin_page(next);
+    // The network shows no one who they are, and opens no admin page.
+    let network = if admin || way.has("again") { None } else { network_person(auth, visitor)? };
     let again = signed_in.filter(|_| way.has("again")).map(|signed_in| &signed_in.person);
     let email = again.and_then(|person| person.email.as_deref()).unwrap_or_default();
     let page = pages::signin::sign_in(
@@ -110,8 +112,8 @@ fn sign_in_form(
             app: request.as_ref().map(|request| request.app.settings.name.as_str()),
             next,
             again: again.map(|person| person.name.as_str()),
-            admin: is_admin_page(next),
-            network: network.filter(|_| !way.has("again")).map(|person| person.name),
+            admin,
+            network: network.map(|person| person.name),
             cancel: request.as_ref().map(|request| request.cancelled(auth)),
             email: way.text("email").unwrap_or(email),
             trouble,

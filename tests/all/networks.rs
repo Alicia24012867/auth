@@ -90,8 +90,19 @@ async fn the_network_alone_opens_no_admin_page_and_changes_nothing() {
     site.trust(Some(&alicia));
     let browser = site.browser();
     browser.network.replace("nyc".into());
-    browser.open("/admin").await.goes_to("/login?next=%2Fadmin");
-    browser.open("/login?next=%2Fadmin").await.says(200, "The admin pages ask for your passkey");
+    // Whether they came in that way or stayed out of it, the page doesn't offer what won't do.
+    for path in ["/account", "/logout"] {
+        if path == "/logout" {
+            browser.submit(path, &[]).await.goes_to("/signed-out");
+        } else {
+            browser.open(path).await.says(200, "by its network");
+        }
+        browser.open("/admin").await.goes_to("/login?next=%2Fadmin");
+        let page = browser.open("/login?next=%2Fadmin").await;
+        page.says(200, "The admin pages ask for your passkey");
+        assert!(!page.text.contains("Continue as"));
+    }
+    browser.submit("/login/network", &[]).await.goes_to("/account");
     browser.submit("/admin/networks", &[("person", "")]).await.goes_to("/login?next=%2Fadmin");
 
     let again = "/login?again=1&next=%2Faccount";
