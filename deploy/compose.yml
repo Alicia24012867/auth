@@ -6,6 +6,8 @@ name: auth
 services:
   auth:
     image: nymphilia/auth:live
+    # Only what was handed over runs here, never an image of the same name from Docker Hub.
+    pull_policy: never
     container_name: auth
     restart: unless-stopped
     environment:
