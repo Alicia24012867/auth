@@ -166,10 +166,10 @@ scp deploy/compose.yml nyc:/srv/auth/ && ssh nyc docker compose -f /srv/auth/com
 scp deploy/auth.caddy nyc:/srv/proxy/conf/ && ssh nyc docker exec caddy caddy reload --config /etc/caddy/Caddyfile
 ```
 
-钥匙只需要生成一次；换新的之后，要重启登录服务：
+钥匙只需要生成一次。要换新的，先删掉旧的，再重启登录服务：
 
 ```sh
-ssh nyc 'umask 377; openssl rand -hex 32 > /srv/proxy/conf/auth-network.key'
+ssh nyc 'cd /srv/proxy/conf && rm -f auth-network.key && umask 377 && openssl rand -hex 32 > auth-network.key && docker restart auth'
 ```
 
 接收镜像、切换版本的脚本（服务器上 `/srv/site/bin/` 里的 `deploy`、`image` 和 `activate`）和博客后端共用，放在博客仓库的 [deploy/](https://github.com/Alicia24012867/Alicia24012867.github.io/tree/main/deploy)。
