@@ -60,8 +60,7 @@ test('she signs out, and in again with the passkey', async () => {
   await alicia.arrives('/signed-out');
   await alicia.goto(at('/admin'));
   await alicia.arrives('/login');
-  await alicia.click(use);
-  await alicia.presence(true);
+  await alicia.touch(use);
   await alicia.waitFor(`document.querySelector('[data-door="opens"]')`);
   await alicia.arrives('/admin');
 });
@@ -132,8 +131,7 @@ test('both ways lead in on a new device', async () => {
   await mei.forgetCookies();
   await mei.goto(at('/account'));
   await mei.arrives('/login');
-  await mei.click(use);
-  await mei.presence(true);
+  await mei.touch(use);
   await mei.arrives('/account');
 });
 
@@ -205,8 +203,7 @@ test('someone signs in on the way to the app', async () => {
   await mei.goto(url);
   await mei.arrives('/login');
   await says(mei, /Sign in to The blog/);
-  await mei.click(use);
-  await mei.presence(true);
+  await mei.touch(use);
   tokens = await finish(mei);
   const claims = tokens.claims();
   assert.deepEqual([claims.name, claims.groups, claims.amr], ['Mei', ['family'], ['passkey']]);
@@ -238,8 +235,7 @@ test('someone else signs in at the app, on the same browser', async () => {
   const { url, finish } = await authorize({ prompt: 'login' });
   await mei.goto(url);
   await says(mei, /still you, Mei/);
-  await mei.click(use);
-  await mei.presence(true);
+  await mei.touch(use);
   assert.equal((await finish(mei)).claims().name, 'Alicia');
   // What Mei had there is over, and the app was told.
   const { sid } = tokens.claims();

@@ -110,6 +110,7 @@ class Page {
   authenticatorId = '';
   /** Whatever the console complained about: errors in scripts, and what the policy forbade. */
   complaints = [];
+  #stopped;
 
   constructor(send) {
     this.send = send;
@@ -124,6 +125,7 @@ class Page {
     if (method === 'Log.entryAdded' && params.entry.source !== 'network') {
       if (params.entry.level === 'error') this.complaints.push(params.entry.text);
     }
+    if (method === 'Fetch.requestPaused') this.#stopped?.(params.requestId);
   }
 
   async evaluate(expression) {
@@ -163,6 +165,22 @@ class Page {
   async click(selector) {
     await this.send('Page.bringToFront');
     await this.evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  }
+
+  /**
+   * Presses the button to sign in with a passkey, and puts a finger on the authenticator for it.
+   * Any sooner, and the finger would answer what the browser offers by itself. Any later, and it
+   * would come too late: this authenticator looks for a finger once, as it is asked. So the page's
+   * question to the service waits for the finger.
+   */
+  async touch(selector) {
+    const stopped = new Promise((resolve) => (this.#stopped = resolve));
+    await this.send('Fetch.enable', { patterns: [{ urlPattern: '*/passkey/options' }] });
+    await this.click(selector);
+    const requestId = await stopped;
+    await this.presence(true);
+    await this.send('Fetch.continueRequest', { requestId });
+    await this.send('Fetch.disable');
   }
 
   async fill(selector, value) {
