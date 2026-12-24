@@ -57,6 +57,7 @@
     #efebfc 88%,
     #e2e5fc
   );
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2 6.4 2.7 2.8L10 3'/%3E%3C/svg%3E");
   --sky-top: #58a3fc;
   --sky-above: linear-gradient(var(--sky-top), #66abfd 68px, transparent 40%);
   --sky-below: linear-gradient(#e6e7fc 55%, #f7f8ff);
@@ -914,12 +915,44 @@ input:is([type='url'], [readonly]) {
     font-size: 16px;
   }
 }
+/* Drawn here, as browsers paint theirs grey at night, which looks brown on this blue. */
 input[type='checkbox'] {
+  appearance: none;
   flex: none;
-  width: 17px;
-  height: 17px;
+  display: grid;
+  place-content: center;
+  width: 18px;
+  height: 18px;
   margin: 0;
-  accent-color: var(--button-bg);
+  border: 1px solid var(--control-border);
+  border-radius: 5px;
+  background: var(--field);
+  cursor: pointer;
+  transition:
+    border-color 0.2s,
+    background 0.2s;
+}
+input[type='checkbox']::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  background: var(--button-ink);
+  -webkit-mask: var(--tick) center / contain no-repeat;
+  mask: var(--tick) center / contain no-repeat;
+  transform: scale(0);
+  transition: transform 0.2s;
+}
+input[type='checkbox']:checked {
+  border-color: var(--button-bg);
+  background: var(--button-bg);
+}
+input[type='checkbox']:checked::before {
+  transform: none;
+}
+@media (forced-colors: active) {
+  input[type='checkbox'] {
+    appearance: auto;
+  }
 }
 .check {
   display: inline-flex;
