@@ -1,68 +1,190 @@
-// Passkey and copy buttons. The pages work as forms without this; only passkeys need script.
+// What the pages can't do as plain forms: passkeys, and the small comforts around them.
 (() => {
-  const status = document.querySelector('[data-passkey-status]');
-  const say = (text) => {
-    if (status) status.textContent = text;
+  const all = (selector, work) => document.querySelectorAll(selector).forEach(work);
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const oops = 'Something went wrong. Please try again.';
+
+  // Each way to sign in has a line of its own, where it says how it goes.
+  const say = (from, text, bad = false) => {
+    const line = from.closest('.way')?.querySelector('[data-status]');
+    if (!line) return;
+    line.textContent = text;
+    line.classList.toggle('bad', bad);
   };
 
-  const buttons = document.querySelectorAll('[data-passkey]');
-  const library = window.SimpleWebAuthnBrowser;
-  if (buttons.length && !(window.PublicKeyCredential && library)) {
-    buttons.forEach((button) => (button.hidden = true));
-    document.querySelectorAll('[data-passkey-missing]').forEach((note) => (note.hidden = false));
-  }
-
+  // Every answer is JSON: where to go next, or what is wrong.
   const post = async (url, body) => {
+    const json = !(body instanceof URLSearchParams);
     const response = await fetch(url, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body ?? {}),
-      credentials: 'same-origin',
+      headers: { accept: 'application/json', ...(json && { 'content-type': 'application/json' }) },
+      body: json ? JSON.stringify(body) : body,
     });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || 'Something went wrong. Please try again.');
-    return data;
+    const answer = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(answer.error || oops);
+    return answer;
+  };
+
+  // The door in the painting opens before the page goes on to what is beyond it.
+  const go = async (place) => {
+    const door = document.querySelector('[data-door="shut"]');
+    if (door && !place.startsWith('/login')) {
+      door.dataset.door = 'opens';
+      if (!still) await new Promise((resolve) => setTimeout(resolve, 1700));
+    }
+    location.assign(place);
+  };
+
+  // Passkeys travel as JSON, their bytes as base64url. New browsers translate it themselves.
+  const passkeys = window.PublicKeyCredential;
+  const bytes = (text) =>
+    Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+  const text = (buffer) =>
+    btoa(String.fromCharCode(...new Uint8Array(buffer)))
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=/g, '');
+  const named = (list = []) => list.map((one) => ({ ...one, id: bytes(one.id) }));
+  const toMake = (options) =>
+    passkeys.parseCreationOptionsFromJSON?.(options) ?? {
+      ...options,
+      challenge: bytes(options.challenge),
+      user: { ...options.user, id: bytes(options.user.id) },
+      excludeCredentials: named(options.excludeCredentials),
+    };
+  const toUse = (options) =>
+    passkeys.parseRequestOptionsFromJSON?.(options) ?? {
+      ...options,
+      challenge: bytes(options.challenge),
+      allowCredentials: named(options.allowCredentials),
+    };
+  const toJson = (key) => {
+    const { response } = key;
+    const answer = { clientDataJSON: text(response.clientDataJSON) };
+    if (response.attestationObject) {
+      answer.attestationObject = text(response.attestationObject);
+      answer.transports = response.getTransports?.() ?? [];
+    } else {
+      answer.authenticatorData = text(response.authenticatorData);
+      answer.signature = text(response.signature);
+      answer.userHandle = response.userHandle && text(response.userHandle);
+    }
+    return { id: key.id, rawId: text(key.rawId), type: key.type, response: answer };
   };
 
   const explain = (error) => {
     if (error?.name === 'NotAllowedError') return 'The passkey was cancelled, or took too long.';
     if (error?.name === 'InvalidStateError') return 'This device already has a passkey for you.';
-    return error?.message || 'Something went wrong. Please try again.';
+    return error?.message || oops;
   };
 
-  // The door in the painting opens before the page goes on to what is beyond it.
-  const openDoor = async () => {
-    const door = document.querySelector('[data-door="shut"]');
-    if (!door) return;
-    door.dataset.door = 'opens';
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    await new Promise((resolve) => setTimeout(resolve, 1700));
+  // Returns what is left to do once the browser has its answer.
+  const ask = async ({ at, passkey, next }, how) => {
+    const { asked, options, redirect } = await post(`${at}/options`, {});
+    // They have to show who they are first.
+    if (redirect) return location.assign(redirect);
+    const key =
+      passkey === 'make'
+        ? await navigator.credentials.create({ publicKey: toMake(options) })
+        : await navigator.credentials.get({ publicKey: toUse(options), ...how });
+    return () => post(`${at}/verify`, { asked, answer: toJson(key), next });
   };
 
-  buttons.forEach((button) =>
+  // The email field offers passkeys along with saved passwords, where browsers can do that. They do
+  // one thing with passkeys at a time, so the offer gives way to a button, and comes back after it.
+  let waiting;
+  const offer = async () => {
+    const button = document.querySelector('[data-passkey="use"]');
+    const field = document.querySelector('[autocomplete~="webauthn"]');
+    if (!button || !field || !(await passkeys?.isConditionalMediationAvailable?.())) return;
+    const { signal } = (waiting = new AbortController());
+    const verify = await ask(button.dataset, { mediation: 'conditional', signal }).catch(() => {});
+    if (!verify) return;
+    try {
+      say(button, 'Signing in…');
+      await go((await verify()).redirect);
+    } catch (error) {
+      say(button, explain(error), true);
+      offer();
+    }
+  };
+  offer();
+
+  all('[data-passkey]', (button) => {
+    if (!passkeys) {
+      button.hidden = true;
+      button.parentElement.querySelector('[data-no-passkey]').hidden = false;
+      return;
+    }
     button.addEventListener('click', async () => {
-      const { passkey: ceremony, endpoint, next } = button.dataset;
+      waiting?.abort();
       button.disabled = true;
-      say('');
+      say(button, '');
       try {
-        const { ceremony: id, options } = await post(`${endpoint}/options`);
-        const response =
-          ceremony === 'register'
-            ? await library.startRegistration({ optionsJSON: options })
-            : await library.startAuthentication({ optionsJSON: options });
-        say(ceremony === 'register' ? 'Saving your passkey…' : 'Signing in…');
-        const result = await post(`${endpoint}/verify`, { ceremony: id, response, next });
-        say("You're in.");
-        await openDoor();
-        location.assign(result.redirect);
+        const verify = await ask(button.dataset);
+        if (!verify) return;
+        say(button, button.dataset.passkey === 'make' ? 'Saving your passkey…' : 'Signing in…');
+        const { redirect } = await verify();
+        say(button, 'You’re in.');
+        await go(redirect);
       } catch (error) {
+        say(button, explain(error), true);
+        offer();
+      } finally {
         button.disabled = false;
-        say(explain(error));
       }
+    });
+  });
+
+  all('form[data-send]', (form) =>
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const button = event.submitter ?? form.querySelector('[type="submit"]');
+      const fields = new URLSearchParams(new FormData(form));
+      button.disabled = true;
+      say(form, 'One moment…');
+      try {
+        const { redirect } = await post(form.action, fields);
+        say(form, '');
+        await go(redirect);
+      } catch (error) {
+        say(form, error.message || oops, true);
+      }
+      button.disabled = false;
     }),
   );
 
-  document.querySelectorAll('[data-copy]').forEach((button) =>
+  all('[data-peek]', (button) => {
+    const field = button.parentElement.querySelector('input');
+    button.hidden = false;
+    button.addEventListener('click', () => {
+      const shown = field.type === 'password';
+      field.type = shown ? 'text' : 'password';
+      button.setAttribute('aria-pressed', shown);
+      field.focus();
+    });
+  });
+
+  // What can't be undone asks for a second press, and forgets the first one after a while.
+  all('[data-sure]', (button) => {
+    const words = button.innerHTML;
+    let timer;
+    const calm = () => {
+      clearTimeout(timer);
+      button.classList.remove('sure');
+      button.innerHTML = words;
+    };
+    button.addEventListener('click', (event) => {
+      if (button.classList.contains('sure')) return;
+      event.preventDefault();
+      button.classList.add('sure');
+      button.textContent = 'Really?';
+      timer = setTimeout(calm, 4000);
+    });
+    button.addEventListener('blur', calm);
+  });
+
+  all('[data-copy]', (button) =>
     button.addEventListener('click', async () => {
       const field = button.parentElement.querySelector('input');
       field.select();

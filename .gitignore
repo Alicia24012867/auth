@@ -1,8 +1,8 @@
+/target/
 node_modules/
 # The database and signing keys: made on first start, kept on the server only.
 /data/
 .env
 .env.*
 .DS_Store
-*.tsbuildinfo
 __pycache__/
