@@ -19,8 +19,8 @@ use super::{
 use crate::{
     Auth, Service,
     apps::{self, App, Settings},
-    db::{self, DAY},
-    devices::{self, NETWORK_PERSON},
+    db::DAY,
+    devices,
     events::{self, Note},
     links, oidc,
     pages::{Page, admin as page},
@@ -183,17 +183,10 @@ async fn save_network(
         {
             return Err(Failure::missing("person"));
         }
-        let before = devices::network_person(db)?;
-        if before.as_deref() == chosen {
-            return Ok(Vec::new());
+        if devices::network_person(db)?.as_deref() != chosen {
+            deed.log(db, "network-set", chosen, None)?;
         }
-        db::set_setting(db, NETWORK_PERSON, chosen)?;
-        deed.log(db, "network-set", chosen, None)?;
-        // Whoever came in as the person before is out.
-        Ok(match before {
-            Some(id) => devices::end_by_network(db, &id)?,
-            None => Vec::new(),
-        })
+        Ok(devices::set_network_person(db, chosen)?)
     })?;
     auth.tell(endings);
     Ok(go("/admin/networks"))
@@ -376,7 +369,7 @@ async fn delete_person(
         let person = find_other(db, &admin, &id)?;
         let endings = devices::end_all(db, &person.id, None)?;
         if devices::network_person(db)?.as_ref() == Some(&person.id) {
-            db::set_setting(db, NETWORK_PERSON, None)?;
+            devices::set_network_person(db, None)?;
         }
         people::delete(db, &person.id)?;
         deed.log(db, "person-deleted", None, Some(&person.name))?;

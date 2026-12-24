@@ -1,0 +1,13 @@
+# The trusted networks of auth.nymphilia.com, as /srv/proxy/conf/auth-networks.caddy on the server.
+# Whoever opens a page from one of these addresses is signed in at once, as the person chosen at
+# auth.nymphilia.com/admin/networks. A line is a name and then addresses or ranges:
+#
+#   import trusted <name> <address or range> …
+#
+# After a change: docker exec caddy caddy reload --config /etc/caddy/Caddyfile
+
+# The server itself, and its VPN tunnels, which arrive from Docker's networks.
+import trusted nyc 192.0.2.1 2001:db8:1::1 172.16.0.0/12
+import trusted gcp 192.0.2.2 2001:db8:2::1
+# The private network between the servers. A device that joins it needs no line of its own.
+import trusted private 10.77.0.0/24

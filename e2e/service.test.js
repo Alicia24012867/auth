@@ -1,5 +1,6 @@
 // One story from the first link to the last sign-out: each test goes on where the one before ended.
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import { after, before, test } from 'node:test';
 import * as oidc from 'openid-client';
 import { Chrome } from './chrome.js';
@@ -303,6 +304,25 @@ test('a trusted network leads straight to the app', async () => {
   await shared.send('Network.setExtraHTTPHeaders', { headers: {} });
   await shared.goto(at('/account'));
   await shared.arrives('/login');
+});
+
+test('the server’s shell has a say in it as well', async () => {
+  const headers = { ...fromNyc(service.proxyKey), 'Sec-Fetch-Dest': 'document' };
+  const visit = async () => {
+    // fetch sets Sec-Fetch-Mode itself, and to something else.
+    const answer = await new Promise((resolve) =>
+      http.get(at('/account'), { headers: { ...headers, 'Sec-Fetch-Mode': 'navigate' } }, resolve),
+    );
+    answer.resume();
+    return answer.statusCode;
+  };
+  assert.match(service.run('network'), /everyone in as Mei/);
+  assert.equal(await visit(), 200);
+  assert.match(service.run('network', 'off'), /no one/);
+  assert.equal(await visit(), 303);
+  assert.match(service.run('network', 'Alicia'), /everyone in as Alicia/);
+  assert.equal(await visit(), 200);
+  service.run('network', 'off');
 });
 
 test('someone who is turned off is out everywhere', async () => {

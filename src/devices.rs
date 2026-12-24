@@ -133,11 +133,19 @@ pub fn current(db: &Connection, visitor: &Visitor) -> Result<Option<SignedIn>> {
 }
 
 /// The setting for whom the trusted networks sign in.
-pub const NETWORK_PERSON: &str = "network_person";
+const NETWORK_PERSON: &str = "network_person";
 
 /// The id of the person whom the trusted networks sign in, if that is on.
 pub fn network_person(db: &Connection) -> Result<Option<String>> {
     db::setting(db, NETWORK_PERSON)
+}
+
+/// Chooses whom the trusted networks sign in, or no one. Whoever came in as the person before is
+/// out.
+pub fn set_network_person(db: &Connection, person_id: Option<&str>) -> Result<Vec<Ending>> {
+    let before = network_person(db)?.filter(|before| Some(before.as_str()) != person_id);
+    db::set_setting(db, NETWORK_PERSON, person_id)?;
+    before.map_or_else(|| Ok(Vec::new()), |before| end_by_network(db, &before))
 }
 
 /// A cookie to hand to a browser: `value` until `max_age` runs out, or until the browser closes.
@@ -234,7 +242,7 @@ pub fn end_all(db: &Connection, person_id: &str, except: Option<&str>) -> Result
 }
 
 /// Forgets the devices that came in as this person by the network alone.
-pub fn end_by_network(db: &Connection, person_id: &str) -> Result<Vec<Ending>> {
+fn end_by_network(db: &Connection, person_id: &str) -> Result<Vec<Ending>> {
     let mut endings = Vec::new();
     for device in of(db, person_id)? {
         if device.proof == Proof::Network {

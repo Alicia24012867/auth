@@ -7,6 +7,7 @@ use auth::{
     Service,
     config::Config,
     db::{self, Db, HOUR},
+    devices,
     events::{self, Note},
     links,
     people::{self, Person},
@@ -23,6 +24,8 @@ const USAGE: &str = "usage: auth <command>
   health                    ask the running service how it is
   bootstrap --name <name>   make the first administrator, with a link to come in by
   link [<name or id>]       a new link, for the only administrator if no one is named
+  network [<name or id>]    whom the trusted networks sign in: tell it, or choose someone
+  network off               they sign no one in
   people                    list everyone";
 
 fn main() -> ExitCode {
@@ -36,7 +39,12 @@ fn main() -> ExitCode {
         ["bootstrap", "--name", name] => bootstrap(name.trim()),
         // Its name in the first version.
         ["link" | "setup-link", who @ ..] => link(&who.join(" ")),
+        ["network", who @ ..] => network(&who.join(" ")),
         ["people"] => list(),
+        ["help" | "--help"] => {
+            println!("{USAGE}");
+            Ok(())
+        }
         _ => {
             eprintln!("{USAGE}");
             return ExitCode::from(2);
@@ -127,23 +135,48 @@ fn bootstrap(name: &str) -> Result<()> {
     print_link(&config, &db, &person)
 }
 
-fn link(who: &str) -> Result<()> {
-    let config = Config::from_env()?;
-    let db = Db::open(&config.data)?;
+/// The one person who has this name or id, unless they are turned off. Without either, the only
+/// administrator.
+fn find(db: &Db, who: &str) -> Result<Person> {
     let mut people = db.with(people::list)?;
     people.retain(|person| {
         if who.is_empty() { person.is_admin() } else { person.id == who || person.name == who }
     });
-    let [person] = people.as_slice() else {
-        bail!(
-            "{} fit; see: auth people",
-            if people.is_empty() { "none" } else { "several people" }
-        );
-    };
-    if person.disabled_at.is_some() {
-        bail!("{} is turned off", person.name);
+    match people.len() {
+        0 => bail!("no one fits; see: auth people"),
+        1 if people[0].disabled_at.is_some() => bail!("{} is turned off", people[0].name),
+        1 => Ok(people.remove(0)),
+        _ => bail!("several people fit; see: auth people"),
     }
-    print_link(&config, &db, person)
+}
+
+fn link(who: &str) -> Result<()> {
+    let config = Config::from_env()?;
+    let db = Db::open(&config.data)?;
+    print_link(&config, &db, &find(&db, who)?)
+}
+
+fn network(who: &str) -> Result<()> {
+    let db = Db::open(&Config::from_env()?.data)?;
+    if !who.is_empty() {
+        let person = if who == "off" { None } else { Some(find(&db, who)?) };
+        let id = person.as_ref().map(|person| person.id.as_str());
+        db.change(|db| {
+            let detail = Some("from the server’s shell");
+            events::log(db, "network-set", &Note { person: id, detail, ..Note::default() })?;
+            // Applications hear of those who are out now when they next renew their tokens.
+            devices::set_network_person(db, id)
+        })?;
+    }
+    let person = db.with(|db| match devices::network_person(db)? {
+        Some(id) => people::active(db, &id),
+        None => Ok(None),
+    })?;
+    match person {
+        Some(person) => println!("The trusted networks sign everyone in as {}.", person.name),
+        None => println!("The trusted networks sign no one in."),
+    }
+    Ok(())
 }
 
 fn list() -> Result<()> {

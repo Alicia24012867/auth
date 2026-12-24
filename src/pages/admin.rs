@@ -259,8 +259,8 @@ pub fn networks(
     let list = html! {
         (whereabouts(visitor))
         p.note {
-            "Which addresses are trusted is written in Caddy’s settings, in " code { "auth.caddy" }
-            ", where only the server’s owner can change it. Add a line there for each new address
+            "Which addresses are trusted is written in Caddy’s settings, in "
+            code { "auth-networks.caddy" } ", where only the server’s owner can change it. Add a line there for each new address
             or range."
         }
     };
