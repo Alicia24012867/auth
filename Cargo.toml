@@ -10,6 +10,7 @@ publish = false
 [dependencies]
 anyhow = "1"
 argon2 = "0.6"
+aws-lc-rs = { version = "1.20", default-features = false, features = ["aws-lc-sys"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "query", "form", "json"] }
 base64 = "0.22"
 form_urlencoded = "1"
@@ -31,9 +32,6 @@ uuid = "1"
 webauthn-rs = { version = "0.6", features = ["conditional-ui", "danger-credential-internals"] }
 webauthn-rs-core = "0.6"
 zxcvbn = "3"
-
-[dev-dependencies]
-p256 = { version = "0.14", features = ["ecdsa"] }
 
 [lints.rust]
 unsafe_code = "forbid"

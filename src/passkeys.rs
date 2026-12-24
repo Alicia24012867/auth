@@ -1,5 +1,9 @@
 //! Passkeys, checked by webauthn-rs. What is kept of each one is its public half, as it came from
 //! the device, so nothing here depends on how that library stores things.
+//!
+//! New passkeys have keys of the kinds that every device can make: ES256 or RS256. The first
+//! version of this service also took Ed25519 and ML-DSA-44, which withstands quantum computers. The
+//! library can't check those, so their signatures are checked here; see `stand_in`.
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -7,6 +11,13 @@ use std::{
 };
 
 use anyhow::{Context, Result, anyhow};
+use aws_lc_rs::{
+    rand::SystemRandom,
+    signature::{
+        ECDSA_P256_SHA256_ASN1_SIGNING, ED25519, EcdsaKeyPair, KeyPair, ML_DSA_44,
+        UnparsedPublicKey, VerificationAlgorithm,
+    },
+};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde_cbor_2::Value as Cbor;
 use serde_json::Value;
@@ -17,9 +28,9 @@ use webauthn_rs::{
     prelude::{DiscoverableAuthentication, PasskeyRegistration, PublicKeyCredential},
 };
 use webauthn_rs_core::proto::{
-    AttestationFormat, AuthenticatorSelectionCriteria, COSEKey, COSEKeyType, Credential,
-    ParsedAttestation, RegisterPublicKeyCredential, RegisteredExtensions, ResidentKeyRequirement,
-    UserVerificationPolicy,
+    AttestationFormat, AuthenticatorSelectionCriteria, COSEAlgorithm, COSEEC2Key, COSEKey,
+    COSEKeyType, Credential, ECDSACurve, ParsedAttestation, RegisterPublicKeyCredential,
+    RegisteredExtensions, ResidentKeyRequirement, UserVerificationPolicy,
 };
 
 use crate::{
@@ -193,7 +204,7 @@ impl Passkeys {
         let Some(Asked::ToSignIn(state)) = self.take(asked) else {
             return Ok(Err(Refusal::TooLate));
         };
-        let Ok(answer) = serde_json::from_value::<PublicKeyCredential>(answer) else {
+        let Ok(mut answer) = serde_json::from_value::<PublicKeyCredential>(answer) else {
             return Ok(Err(Refusal::NotAccepted));
         };
         let id = secrets::encode(answer.get_credential_id());
@@ -212,11 +223,19 @@ impl Passkeys {
         let Some((person_id, key, (counter, backed_up, eligible))) = known else {
             return Ok(Err(Refusal::Unknown));
         };
+        let key = serde_cbor_2::from_slice::<Cbor>(&key)?;
+        let key = match of_another_kind(&key) {
+            None => COSEKey::try_from(&key)?,
+            Some((algorithm, key)) => match stand_in(&mut answer, algorithm, key)? {
+                Some(key) => key,
+                None => return Ok(Err(Refusal::NotAccepted)),
+            },
+        };
         // Not written down before the second version: then what the passkey itself says, once.
         let says_eligible = answer.response.authenticator_data.get(32).is_some_and(|f| f & 8 != 0);
         let credential = Credential {
             cred_id: answer.get_credential_id().to_vec(),
-            cred: COSEKey::try_from(&serde_cbor_2::from_slice::<Cbor>(&key)?)?,
+            cred: key,
             counter,
             transports: None,
             user_verified: true,
@@ -246,6 +265,45 @@ impl Passkeys {
         )?;
         Ok(Ok(person_id))
     }
+}
+
+/// A key that the library can't check: how it signs, and its public half.
+fn of_another_kind(key: &Cbor) -> Option<(&'static dyn VerificationAlgorithm, &[u8])> {
+    let Cbor::Map(key) = key else { return None };
+    let part = |name| key.get(&Cbor::Integer(name));
+    let int = |name| if let Some(Cbor::Integer(value)) = part(name) { Some(*value) } else { None };
+    let bytes = |name| if let Some(Cbor::Bytes(value)) = part(name) { Some(value) } else { None };
+    match (int(1)?, int(3)?) {
+        // An octet key pair (RFC 9053) on the curve Ed25519.
+        (1, -8) if int(-1)? == 6 => Some((&ED25519, bytes(-2)?)),
+        // An algorithm key pair, for ML-DSA-44.
+        (7, -48) => Some((&ML_DSA_44, bytes(-1)?)),
+        _ => None,
+    }
+}
+
+/// Checks what such a key signed. If it is right, a key that exists for this moment alone signs the
+/// very same bytes in its place, and is returned: so the library checks all the rest as it does for
+/// any passkey, such as which question was answered, on which site, and that a person was there.
+fn stand_in(
+    answer: &mut PublicKeyCredential,
+    algorithm: &'static dyn VerificationAlgorithm,
+    key: &[u8],
+) -> Result<Option<COSEKey>> {
+    let response = &mut answer.response;
+    let client = secrets::hash_of(&response.client_data_json);
+    let signed = [response.authenticator_data.as_slice(), &client].concat();
+    if UnparsedPublicKey::new(algorithm, key).verify(&signed, &response.signature).is_err() {
+        return Ok(None);
+    }
+    let failed = |_| anyhow!("no key could be made");
+    let key = EcdsaKeyPair::generate(&ECDSA_P256_SHA256_ASN1_SIGNING).map_err(failed)?;
+    let signature = key.sign(&SystemRandom::new(), &signed).map_err(failed)?;
+    response.signature = signature.as_ref().to_vec();
+    // The point itself comes after a byte that says how it is written.
+    let (x, y) = key.public_key().as_ref()[1..].split_at(32);
+    let key = COSEEC2Key { curve: ECDSACurve::SECP256R1, x: x.to_vec(), y: y.to_vec() };
+    Ok(Some(COSEKey { type_: COSEAlgorithm::ES256, key: COSEKeyType::EC_EC2(key) }))
 }
 
 /// A public key as devices write it (RFC 9052).

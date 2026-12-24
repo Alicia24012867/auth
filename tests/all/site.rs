@@ -12,7 +12,13 @@ use auth::{
     secrets::{self, decode, encode, hash_of},
     web,
 };
-use p256::ecdsa::{Signature, SigningKey, signature::Signer};
+use aws_lc_rs::{
+    rand::SystemRandom,
+    signature::{
+        ECDSA_P256_SHA256_ASN1_SIGNING, EcdsaKeyPair, Ed25519KeyPair, KeyPair, ML_DSA_44_SIGNING,
+        PqdsaKeyPair,
+    },
+};
 use reqwest::{Client, Method, header::HeaderMap, redirect::Policy};
 use rusqlite::{ToSql, types::FromSql};
 use serde_cbor_2::Value as Cbor;
@@ -389,9 +395,24 @@ impl Page {
 
 /// A passkey, as a phone or a password manager keeps it.
 pub struct Key {
-    id: Vec<u8>,
-    secret: SigningKey,
+    pub id: Vec<u8>,
+    secret: Secret,
     person: Vec<u8>,
+}
+
+/// The kinds of keys that devices make. This service asks for the first; its first version also
+/// took the others.
+#[derive(Clone, Copy, Debug)]
+pub enum Kind {
+    Es256,
+    Ed25519,
+    MlDsa44,
+}
+
+enum Secret {
+    Es256(EcdsaKeyPair),
+    Ed25519(Ed25519KeyPair),
+    MlDsa44(PqdsaKeyPair),
 }
 
 /// What an authenticator says of itself: someone is there, and it checked who.
@@ -404,10 +425,20 @@ pub const UNSURE: u8 = THERE | SYNCED;
 
 impl Key {
     pub fn new(person: &str) -> Key {
-        let mut bytes = [0; 64];
-        getrandom::fill(&mut bytes).unwrap();
-        let secret = SigningKey::from_slice(&bytes[..32]).unwrap();
-        Key { id: bytes[32..].to_vec(), secret, person: person.as_bytes().to_vec() }
+        Key::of(Kind::Es256, person)
+    }
+
+    pub fn of(kind: Kind, person: &str) -> Key {
+        let mut id = [0; 32];
+        getrandom::fill(&mut id).unwrap();
+        let secret = match kind {
+            Kind::Es256 => {
+                Secret::Es256(EcdsaKeyPair::generate(&ECDSA_P256_SHA256_ASN1_SIGNING).unwrap())
+            }
+            Kind::Ed25519 => Secret::Ed25519(Ed25519KeyPair::generate().unwrap()),
+            Kind::MlDsa44 => Secret::MlDsa44(PqdsaKeyPair::generate(&ML_DSA_44_SIGNING).unwrap()),
+        };
+        Key { id: id.to_vec(), secret, person: person.as_bytes().to_vec() }
     }
 
     pub fn id(&self) -> String {
@@ -416,17 +447,37 @@ impl Key {
 
     /// The public half as COSE writes it.
     pub fn public(&self) -> Vec<u8> {
-        let point = self.secret.verifying_key().to_sec1_point(false);
-        let (x, y) = point.as_bytes()[1..].split_at(32);
         let int = Cbor::Integer;
-        let map = BTreeMap::from([
-            (int(1), int(2)),
-            (int(3), int(-7)),
-            (int(-1), int(1)),
-            (int(-2), Cbor::Bytes(x.to_vec())),
-            (int(-3), Cbor::Bytes(y.to_vec())),
-        ]);
+        let bytes = |bytes: &[u8]| Cbor::Bytes(bytes.to_vec());
+        let parts = match &self.secret {
+            Secret::Es256(key) => {
+                let (x, y) = key.public_key().as_ref()[1..].split_at(32);
+                vec![(1, int(2)), (3, int(-7)), (-1, int(1)), (-2, bytes(x)), (-3, bytes(y))]
+            }
+            Secret::Ed25519(key) => {
+                let key = bytes(key.public_key().as_ref());
+                vec![(1, int(1)), (3, int(-8)), (-1, int(6)), (-2, key)]
+            }
+            Secret::MlDsa44(key) => {
+                vec![(1, int(7)), (3, int(-48)), (-1, bytes(key.public_key().as_ref()))]
+            }
+        };
+        let map = parts.into_iter().map(|(name, value)| (int(name), value)).collect();
         serde_cbor_2::to_vec(&Cbor::Map(map)).unwrap()
+    }
+
+    fn signature(&self, message: &[u8]) -> Vec<u8> {
+        match &self.secret {
+            Secret::Es256(key) => {
+                key.sign(&SystemRandom::new(), message).unwrap().as_ref().to_vec()
+            }
+            Secret::Ed25519(key) => key.sign(message).as_ref().to_vec(),
+            Secret::MlDsa44(key) => {
+                let mut signature = vec![0; ML_DSA_44_SIGNING.signature_len()];
+                key.sign(message, &mut signature).unwrap();
+                signature
+            }
+        }
     }
 
     fn data(domain: &Value, flags: u8) -> Vec<u8> {
@@ -473,7 +524,6 @@ impl Key {
         let data = Key::data(&options["rpId"], flags);
         let client = Key::client("webauthn.get", options, origin);
         let message = [data.as_slice(), &hash_of(client.as_bytes())].concat();
-        let signature: Signature = self.secret.sign(&message);
         json!({
             "id": self.id(),
             "rawId": self.id(),
@@ -481,7 +531,7 @@ impl Key {
             "response": {
                 "clientDataJSON": encode(client),
                 "authenticatorData": encode(data),
-                "signature": encode(signature.to_der()),
+                "signature": encode(self.signature(&message)),
                 "userHandle": encode(&self.person),
             },
         })

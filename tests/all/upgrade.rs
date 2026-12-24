@@ -8,7 +8,7 @@ use auth::{
 };
 use rusqlite::{Connection, params};
 
-use crate::site::{Key, Site, folder};
+use crate::site::{Key, Kind, Site, folder};
 
 const ALICIA: &str = "6f2b1a94-3c5d-4e8f-9a0b-1c2d3e4f5a6b";
 const MEI: &str = "0b9c8d7e-6f5a-4b3c-8d2e-1f0a9b8c7d6e";
@@ -22,7 +22,8 @@ async fn everyone_comes_in_as_before() {
     old.execute_batch(include_str!("../../migrations/1-first.sql")).unwrap();
     old.pragma_update(None, "user_version", 1).unwrap();
     let time = now() - DAY;
-    let key = Key::new(ALICIA);
+    // Where a device could make one, it was of the kind that withstands quantum computers.
+    let key = Key::of(Kind::MlDsa44, ALICIA);
     let (secret, token) = (random(32), random(32));
     let app = r#"{"name":"The blog","redirectUris":["https://blog.example.com/callback"],
         "postLogoutRedirectUris":["https://blog.example.com/"],"refreshTokens":true,

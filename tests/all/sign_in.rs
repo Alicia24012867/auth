@@ -1,9 +1,12 @@
 //! Signing in with a passkey or a password, and signing out.
 
-use auth::db::{DAY, HOUR};
+use auth::{
+    db::{DAY, HOUR},
+    people::Person,
+};
 use serde_json::json;
 
-use crate::site::{Key, PASSWORD, SURE, Site, UNSURE};
+use crate::site::{Key, Kind, PASSWORD, SURE, Site, UNSURE};
 
 #[tokio::test]
 async fn a_passkey_signs_in_for_a_year() {
@@ -32,6 +35,27 @@ async fn a_passkey_signs_in_for_a_year() {
 async fn an_answer_about_a_passkey_counts_once_and_only_as_asked() {
     let site = Site::start().await;
     let (person, browser) = site.with_passkey("Mei", &[]).await;
+    let key = browser.keys.borrow_mut().remove(0);
+    answers_count_once_and_only_as_asked(&site, &person, key).await;
+}
+
+#[tokio::test]
+async fn passkeys_of_every_kind_from_before_are_checked_alike() {
+    let site = Site::start().await;
+    let person = site.add("Mei", &[]);
+    for kind in [Kind::Es256, Kind::Ed25519, Kind::MlDsa44] {
+        let key = Key::of(kind, &person.id);
+        // As the first version saved it.
+        site.sql(
+            "INSERT INTO passkeys (id, person_id, public_key, counter, transports, label,
+               backed_up, created_at) VALUES (?, ?, ?, 0, '[]', 'Safari on Mac', 1, 1)",
+            &[&key.id(), &person.id, &key.public()],
+        );
+        answers_count_once_and_only_as_asked(&site, &person, key).await;
+    }
+}
+
+async fn answers_count_once_and_only_as_asked(site: &Site, person: &Person, key: Key) {
     let stranger = site.browser();
     let ask = async || {
         stranger.send_json("/login/passkey/options", &json!({})).await.says(200, "options").json()
@@ -40,7 +64,7 @@ async fn an_answer_about_a_passkey_counts_once_and_only_as_asked() {
         let body = json!({ "asked": asked["asked"], "answer": answer });
         stranger.send_json("/login/passkey/verify", &body).await
     };
-    let (key, home) = (browser.keys.borrow_mut().remove(0), browser.origin.as_str());
+    let home = stranger.origin.as_str();
 
     let asked = ask().await;
     let evil = key.sign(&asked["options"], "https://auth.example.com.evil.example", SURE);
@@ -63,8 +87,20 @@ async fn an_answer_about_a_passkey_counts_once_and_only_as_asked() {
     send(&asked, key.sign(&other_site, home, SURE)).await.says(400, "wasn’t accepted");
 
     let asked = ask().await;
-    let unknown = Key::new(&person.id).sign(&asked["options"], home, SURE);
+    let mut other = Key::new(&person.id);
+    let unknown = other.sign(&asked["options"], home, SURE);
     send(&asked, unknown).await.says(400, "isn’t known here");
+
+    // One that takes its name can't sign for it, nor can it be moved to other words.
+    let asked = ask().await;
+    other.id.clone_from(&key.id);
+    let forged = other.sign(&asked["options"], home, SURE);
+    send(&asked, forged).await.says(400, "wasn’t accepted");
+    let (asked, other) = (ask().await, ask().await);
+    let mut moved = key.sign(&asked["options"], home, SURE);
+    let right = key.sign(&other["options"], home, SURE);
+    moved["response"]["signature"] = right["response"]["signature"].clone();
+    send(&asked, moved).await.says(400, "wasn’t accepted");
 
     send(&json!({ "asked": "never" }), json!({})).await.says(400, "took too long");
     assert_eq!(stranger.is().await, None);
