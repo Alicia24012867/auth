@@ -26,10 +26,10 @@ pub struct Config {
     pub sites: Vec<Site>,
 }
 
-/// A website without a server of its own, such as nymphilia.com. See sites/.
+/// A website without a server of its own, such as blog.nymphilia.com. See sites/.
 #[derive(Clone, Debug)]
 pub struct Site {
-    /// Where it is: https://nymphilia.com.
+    /// Where it is: https://blog.nymphilia.com.
     pub origin: String,
     /// The folder with its locked documents. See sites/documents.rs.
     pub documents: PathBuf,
@@ -59,8 +59,8 @@ fn origin(address: &str) -> Option<Url> {
     plain.then_some(url)
 }
 
-/// AUTH_SITES: each site and the folder with its documents, `https://nymphilia.com=/private`, with
-/// spaces between them.
+/// AUTH_SITES: each site and the folder with its documents, `https://blog.nymphilia.com=/private`,
+/// with spaces between them.
 fn sites(text: &str) -> Result<Vec<Site>> {
     let site = |words: &str| {
         let (origin, documents) = words.split_once('=').with_context(|| {

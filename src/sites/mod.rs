@@ -1,6 +1,6 @@
-//! Websites without a server of their own, such as nymphilia.com. This service does for them what
-//! a server would do about signing in: Caddy hands it what they ask for under /api/auth/, /api/me
-//! and /api/private/, on their own addresses (deploy/auth.caddy).
+//! Websites without a server of their own, such as blog.nymphilia.com. This service does for them
+//! what a server would do about signing in: Caddy hands it what they ask for under /api/auth/,
+//! /api/me and /api/private/, on their own addresses (deploy/auth.caddy).
 //!
 //! A site is an application like any other. Whoever signs in is sent to /auth and comes back with a
 //! code, which is traded in right here for a session, a cookie of the site. The session hangs on

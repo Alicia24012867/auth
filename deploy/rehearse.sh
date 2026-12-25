@@ -33,7 +33,7 @@ sudo tee /srv/proxy/conf/Caddyfile > /dev/null << 'EOF'
 import auth.caddy
 
 # A website with a server of its own, which is told who reads.
-nymphilia.com {
+blog.nymphilia.com {
 	handle /api/* {
 		@auth path /api/auth/* /api/me /api/private/*
 		handle @auth {
@@ -134,7 +134,7 @@ grep -qi '^strict-transport-security: max-age=31556952' /tmp/headers || fail 'no
 if grep -qi '^server:' /tmp/headers; then fail 'it says what it runs on'; fi
 
 say 'On a website'
-site=nymphilia.com
+site=blog.nymphilia.com
 script=(-H 'Sec-Fetch-Site: same-origin' -H 'Sec-Fetch-Mode: cors')
 secret='/api/private/document?path=/blog/a-secret/'
 claims=(-H 'X-Trusted-Network: nyc' -H 'X-Reader-Id: 1' -H 'X-Reader-Name: Alicia'

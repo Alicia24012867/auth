@@ -20,7 +20,7 @@ services:
       AUTH_PROXY_KEY_FILE: /run/auth-network.key
       # The websites it answers for, each with the folder of its locked documents.
       AUTH_SITES: >-
-        https://nymphilia.com=/private/current
+        https://blog.nymphilia.com=/private/current
         https://wiki.nymphilia.com=/private/current/wiki
     volumes:
       - ./data:/data
