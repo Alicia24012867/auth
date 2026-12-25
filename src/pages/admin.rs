@@ -332,7 +332,12 @@ pub fn apps(config: &Config, apps: &[App]) -> Page {
     let all = html! {
         ul.rows {
             @for app in apps {
-                (row(leads(&format!("/admin/apps/{}", app.id), &app.settings.name)).about(host(app)))
+                @if app.settings.site {
+                    (row(&app.settings.name).about("Built in"))
+                } @else {
+                    (row(leads(&format!("/admin/apps/{}", app.id), &app.settings.name))
+                        .about(host(app)))
+                }
             }
             @if apps.is_empty() {
                 (row("None yet")

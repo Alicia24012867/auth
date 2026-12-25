@@ -60,16 +60,16 @@ fn application(auth: &Service, headers: &HeaderMap, fields: &Fields) -> Result<A
 }
 
 /// What an application is given: whose it is, and since when.
-struct Grant {
-    sid: String,
+pub struct Grant {
+    pub sid: String,
     app_id: String,
     person: Person,
     scope: String,
-    nonce: Option<String>,
+    pub nonce: Option<String>,
     proven_at: i64,
     proof: String,
     /// The device's own end, which nothing outlasts.
-    until: i64,
+    pub until: i64,
 }
 
 struct Issued {
@@ -79,12 +79,17 @@ struct Issued {
 
 fn random_token(db: &Connection, kind: &str, grant: &Grant, life: i64) -> Result<String> {
     let token = secrets::random(32);
+    save(db, &token, kind, grant, life)?;
+    Ok(token)
+}
+
+pub fn save(db: &Connection, token: &str, kind: &str, grant: &Grant, life: i64) -> Result<()> {
     let time = now();
     db.execute(
         "INSERT INTO tokens (hash, kind, sid, scope, issued_at, expires_at)
          VALUES (?, ?, ?, ?, ?, ?)",
         params![
-            secrets::hash(&token),
+            secrets::hash(token),
             kind,
             grant.sid,
             grant.scope,
@@ -92,7 +97,7 @@ fn random_token(db: &Connection, kind: &str, grant: &Grant, life: i64) -> Result
             grant.until.min(time + life)
         ],
     )?;
-    Ok(token)
+    Ok(())
 }
 
 /// Ends all that a sign-in gave an application. Someone other than it may hold a part.
@@ -118,63 +123,80 @@ pub async fn token(State(auth): State<Auth>, headers: HeaderMap, Form(fields): F
     answer
 }
 
+/// What comes with a code, to show that it is in the right hands.
+pub struct Trade<'a> {
+    pub app_id: &'a str,
+    pub code: &'a str,
+    pub redirect_uri: &'a str,
+    pub verifier: &'a str,
+    /// The browser comes with it itself, on one of the sites. It may come twice, both at once: a
+    /// service worker makes some browsers open an address so. A server comes once.
+    pub by_browser: bool,
+}
+
+/// What a code stands for, once: it is used up, whether or not the rest fits.
+pub fn redeem(db: &Connection, trade: &Trade) -> Result<Option<Grant>> {
+    let code = secrets::hash(trade.code);
+    type Found = (String, String, String, String, Option<String>, i64, Option<i64>, String);
+    let found: Option<Found> = db
+        .query_row(
+            "SELECT c.sid, c.redirect_uri, c.challenge, c.scope, c.nonce, c.expires_at,
+               c.used_at, s.app_id
+             FROM codes c JOIN app_sessions s ON s.sid = c.sid WHERE c.hash = ?",
+            [&code],
+            |row| {
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                    row.get(5)?,
+                    row.get(6)?,
+                    row.get(7)?,
+                ))
+            },
+        )
+        .optional()?;
+    let Some((sid, redirect_uri, asked, scope, nonce, expires_at, used_at, app_id)) = found else {
+        return Ok(None);
+    };
+    if app_id != trade.app_id {
+        return Ok(None);
+    }
+    // RFC 7636: 43 to 128 letters.
+    let verifier_fits = (43..=128).contains(&trade.verifier.len())
+        && secrets::same(secrets::encode(secrets::hash(trade.verifier)), asked);
+    if used_at.is_some() && !(trade.by_browser && verifier_fits) {
+        // Someone has a code that was used already, so either use may have been a thief's.
+        revoke_all(db, &sid)?;
+        return Ok(None);
+    }
+    db.execute("UPDATE codes SET used_at = ? WHERE hash = ?", params![now(), code])?;
+    if expires_at <= now() || trade.redirect_uri != redirect_uri || !verifier_fits {
+        return Ok(None);
+    }
+    grant(db, &sid, scope, nonce)
+}
+
 fn by_code(auth: &Service, headers: &HeaderMap, fields: &Fields) -> Result<Json<Value>, Refused> {
     let app = application(auth, headers, fields)?;
-    let code = secrets::hash(fields.get("code").unwrap_or_default());
-    let verifier = fields.get("code_verifier").unwrap_or_default();
-    // RFC 7636: 43 to 128 letters.
-    let verifier_fits = (43..=128).contains(&verifier.len());
-    let challenge = secrets::encode(secrets::hash(verifier));
-
+    let get = |name| fields.get(name).unwrap_or_default();
+    let trade = Trade {
+        app_id: &app.id,
+        code: get("code"),
+        redirect_uri: get("redirect_uri"),
+        verifier: get("code_verifier"),
+        by_browser: false,
+    };
     let granted = auth.db.change(|db| {
-        type Found = (String, String, String, String, Option<String>, i64, Option<i64>, String);
-        let found: Option<Found> = db
-            .query_row(
-                "SELECT c.sid, c.redirect_uri, c.challenge, c.scope, c.nonce, c.expires_at,
-                   c.used_at, s.app_id
-                 FROM codes c JOIN app_sessions s ON s.sid = c.sid WHERE c.hash = ?",
-                [&code],
-                |row| {
-                    Ok((
-                        row.get(0)?,
-                        row.get(1)?,
-                        row.get(2)?,
-                        row.get(3)?,
-                        row.get(4)?,
-                        row.get(5)?,
-                        row.get(6)?,
-                        row.get(7)?,
-                    ))
-                },
-            )
-            .optional()?;
-        let Some((sid, redirect_uri, asked, scope, nonce, expires_at, used_at, app_id)) = found
-        else {
-            return Ok(Err(INVALID));
-        };
-        if app_id != app.id {
-            return Ok(Err(INVALID));
-        }
-        if used_at.is_some() {
-            // Someone has a code that was used already, so either use may have been a thief's.
-            revoke_all(db, &sid)?;
-            return Ok(Err(INVALID));
-        }
-        db.execute("UPDATE codes SET used_at = ? WHERE hash = ?", params![now(), code])?;
-        if expires_at <= now()
-            || fields.get("redirect_uri") != Some(redirect_uri.as_str())
-            || !verifier_fits
-            || !secrets::same(challenge, asked)
-        {
-            return Ok(Err(INVALID));
-        }
-        let Some(grant) = grant(db, &sid, scope, nonce)? else { return Ok(Err(INVALID)) };
+        let Some(grant) = redeem(db, &trade)? else { return Ok(None) };
         let refresh = app.settings.refresh_tokens;
         let refresh = refresh.then(|| random_token(db, "refresh", &grant, REFRESH)).transpose()?;
         let access = random_token(db, "access", &grant, ACCESS)?;
-        Ok(Ok((grant, Issued { access, refresh })))
+        Ok(Some((grant, Issued { access, refresh })))
     })?;
-    let (grant, issued) = granted?;
+    let (grant, issued) = granted.ok_or(INVALID)?;
     answer(auth, &grant, &issued)
 }
 

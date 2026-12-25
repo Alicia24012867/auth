@@ -403,18 +403,25 @@ async fn welcome(State(auth): State<Auth>, visitor: Visitor) -> Answer {
     Ok(pages::signin::welcome(&auth.config, &here).show(&auth.config).into_response())
 }
 
+/// Signs a browser out of everything, and lets the applications know.
+pub fn end_device(auth: &Service, visitor: &Visitor, here: &SignedIn) -> Result<()> {
+    let endings = auth.db.change(|db| devices::end(db, &here.device.id))?;
+    auth.tell(endings);
+    note(auth, visitor, &here.person, "sign-out")
+}
+
+/// For the rest of the day, the network doesn't sign them back in at once.
+pub fn stays_out() -> Keep {
+    Keep { value: now().to_string(), max_age: Some(12 * HOUR) }
+}
+
 /// Forgets this browser, and tells it to forget as well.
 fn forget(auth: &Service, visitor: &Visitor, answer: Response) -> Result<Response> {
-    let here = auth.db.with(|db| devices::current(db, visitor))?;
-    if let Some(here) = here {
-        let endings = auth.db.change(|db| devices::end(db, &here.device.id))?;
-        auth.tell(endings);
-        note(auth, visitor, &here.person, "sign-out")?;
+    if let Some(here) = auth.db.with(|db| devices::current(db, visitor))? {
+        end_device(auth, visitor, &here)?;
     }
-    // For the rest of the day, the network doesn't sign them back in at once.
-    let stays_out = Keep { value: now().to_string(), max_age: Some(12 * HOUR) };
     let answer = with_cookie(answer, no_cookie(&auth.config, visitor::DEVICE));
-    Ok(with_cookie(answer, cookie(&auth.config, visitor::STAYS_OUT, &stays_out)))
+    Ok(with_cookie(answer, cookie(&auth.config, visitor::STAYS_OUT, &stays_out())))
 }
 
 async fn sign_out(State(auth): State<Auth>, visitor: Visitor) -> Answer {
@@ -435,11 +442,12 @@ pub async fn end_session(
     Query(fields): Query,
 ) -> Answer {
     let leaving = Leaving::read(&auth, &fields)?;
-    let here = auth.db.with(|db| devices::current(db, &visitor))?;
-    let Some(_) = here else {
-        // No one is signed in, so there is nothing to ask.
-        return Ok(go(leaving.back.as_deref().unwrap_or("/signed-out")));
-    };
+    if auth.db.with(|db| devices::current(db, &visitor))?.is_none() {
+        // No one is signed in, or no longer: a site has just signed them out (sites/). So there is
+        // nothing to ask, and the network doesn't sign them back in either.
+        let place = go(leaving.back.as_deref().unwrap_or("/signed-out"));
+        return Ok(forget(&auth, &visitor, place)?);
+    }
     let app = leaving.app.as_ref().map(|app| app.settings.name.as_str());
     let page = pages::signin::sign_out(&auth.config, app, &fields);
     Ok(page.show(&auth.config).into_response())

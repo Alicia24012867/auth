@@ -27,6 +27,9 @@ pub struct Settings {
     pub native: bool,
     /// Keeps a secret, as a server does; a page in a browser can't.
     pub confidential: bool,
+    /// A website that this service answers for (sites/), so it isn't set up on the admin pages.
+    #[serde(default)]
+    pub site: bool,
 }
 
 fn app(row: &Row) -> rusqlite::Result<App> {

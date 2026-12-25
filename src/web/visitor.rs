@@ -25,8 +25,13 @@ pub struct Visitor {
     pub known: Option<String>,
     /// They signed out on purpose, so the network doesn't sign them back in.
     pub stays_out: bool,
+    /// On one of the sites (sites/): the session there, and the mark of a sign-in under way.
+    pub session: Option<String>,
+    pub signing_in: Option<String>,
     /// A person opens a page in a browser. Programs don't say so, nor do scripts and pictures.
     pub opens_page: bool,
+    /// A page of the same origin asks, or no page at all: someone opens the address itself.
+    pub from_same_origin: bool,
     /// The page's own script is asking, which shows errors itself.
     pub wants_json: bool,
 }
@@ -34,11 +39,19 @@ pub struct Visitor {
 /// The cookies this service sets, by their short names.
 pub const DEVICE: &str = "device";
 pub const KNOWN: &str = "known";
+/// The one that all hosts of the domain share: whoever signs out does so everywhere.
 pub const STAYS_OUT: &str = "signed-out";
+pub const SESSION: &str = "session";
+pub const SIGNING_IN: &str = "signing-in";
 
-/// Over https, the prefix makes browsers refuse such a cookie from anyone but this very host.
+/// Over https, the prefix makes browsers refuse such a cookie from anyone but this very host, or
+/// for a shared one, from a page without https.
 pub fn cookie_name(config: &Config, name: &str) -> String {
-    if config.secure() { format!("__Host-{name}") } else { name.into() }
+    match name {
+        _ if !config.secure() => name.into(),
+        STAYS_OUT => format!("__Secure-{name}"),
+        _ => format!("__Host-{name}"),
+    }
 }
 
 fn header<'a>(headers: &'a HeaderMap, name: &str) -> &'a str {
@@ -74,8 +87,11 @@ impl Visitor {
             device: cookie(DEVICE),
             known: cookie(KNOWN),
             stays_out: cookie(STAYS_OUT).is_some(),
+            session: cookie(SESSION),
+            signing_in: cookie(SIGNING_IN),
             opens_page: header(headers, "sec-fetch-mode") == "navigate"
                 && header(headers, "sec-fetch-dest") == "document",
+            from_same_origin: matches!(header(headers, "sec-fetch-site"), "same-origin" | "none"),
             wants_json: header(headers, "accept").contains("application/json"),
         }
     }
@@ -115,6 +131,7 @@ mod tests {
             data: "data".into(),
             port: 0,
             proxy_key: proxy_key.map(str::to_owned),
+            sites: Vec::new(),
         };
         let headers =
             headers.iter().map(|(name, value)| (name.parse().unwrap(), value.parse().unwrap()));

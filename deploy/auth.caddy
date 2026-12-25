@@ -1,10 +1,48 @@
-# auth.nymphilia.com: the sign-in service in /srv/auth. The Caddyfile in /srv/proxy/conf on the
-# server imports this file. After a change, copy it there and reload Caddy; see README.md.
+# auth.nymphilia.com: the sign-in service in /srv/auth, and what it does for the other sites. The
+# Caddyfile in /srv/proxy/conf on the server imports this file, before those that use a part of
+# it. After a change, copy it there and reload Caddy; see README.md.
 
 # trusted <name> <addresses …>: whoever comes from there belongs to the network of that name.
 (trusted) {
 	@{args[0]} remote_ip {args[1:]}
 	request_header @{args[0]} X-Trusted-Network {args[0]}
+}
+
+# The network that a request comes from. In this very order: no one names one for themselves.
+(auth_network) {
+	request_header -X-Trusted-Network
+	# The addresses are on the server alone, as this repository is public. How such a file looks:
+	# auth-networks.example.caddy.
+	import auth-networks.caddy
+}
+
+# Hands a request to the service: all of them on its own address, and those that it answers for
+# a site (AUTH_SITES in compose.yml), which are /api/auth/*, /api/me and /api/private/*.
+(auth_service) {
+	route {
+		import auth_network
+		# Caddy also replaces any X-Forwarded-For that a visitor sends, so the service sees the real
+		# address. The key shows the service that a request came through Caddy. It is on the server
+		# alone as well, beside this file.
+		reverse_proxy auth:3000 {
+			header_up X-Proxy-Key {file./etc/caddy/auth-network.key}
+		}
+	}
+}
+
+# Tells a server of such a site who is reading. It comes before the reverse_proxy to that server,
+# which finds X-Reader-Id, X-Reader-Name and X-Reader-Groups in every request of someone who is
+# signed in, and none of them otherwise: no one can claim to be someone.
+(auth_reader) {
+	route {
+		request_header -X-Reader-*
+		import auth_network
+		forward_auth auth:3000 {
+			uri /api/me
+			header_up X-Proxy-Key {file./etc/caddy/auth-network.key}
+			copy_headers X-Reader-Id X-Reader-Name X-Reader-Groups
+		}
+	}
 }
 
 auth.nymphilia.com {
@@ -13,17 +51,5 @@ auth.nymphilia.com {
 		Strict-Transport-Security "max-age=31556952"
 		-Server
 	}
-	# In this very order: no one names a trusted network for themselves.
-	route {
-		request_header -X-Trusted-Network
-		# The addresses are on the server alone, as this repository is public. How such a file looks:
-		# auth-networks.example.caddy.
-		import auth-networks.caddy
-		# Caddy also replaces any X-Forwarded-For that a visitor sends, so the service sees the real
-		# address. The key shows the service that a request came through Caddy. It is on the server
-		# alone as well, beside this file.
-		reverse_proxy auth:3000 {
-			header_up X-Proxy-Key {file./etc/caddy/auth-network.key}
-		}
-	}
+	import auth_service
 }

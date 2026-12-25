@@ -126,7 +126,14 @@ fn of_cookie(db: &Connection, visitor: &Visitor) -> Result<Option<Device>> {
 
 /// Who this browser is signed in as, if anyone.
 pub fn current(db: &Connection, visitor: &Visitor) -> Result<Option<SignedIn>> {
-    let Some(mut device) = of_cookie(db, visitor)? else { return Ok(None) };
+    match of_cookie(db, visitor)? {
+        Some(device) => still(db, visitor, device),
+        None => Ok(None),
+    }
+}
+
+/// Who is signed in on a device that this visitor turned out to have, if they still may be.
+pub fn still(db: &Connection, visitor: &Visitor, mut device: Device) -> Result<Option<SignedIn>> {
     // Whoever came in by the network alone is out as soon as they leave it.
     if device.proof == Proof::Network
         && (visitor.network.is_none() || network_person(db)?.as_ref() != Some(&device.person_id))
@@ -165,6 +172,13 @@ pub fn set_network_person(db: &Connection, person_id: Option<&str>) -> Result<Ve
 pub struct Keep {
     pub value: String,
     pub max_age: Option<i64>,
+}
+
+impl Keep {
+    /// What is meant for this visit alone is forgotten as soon as the browser closes.
+    pub fn lasting(value: String, seconds: i64) -> Keep {
+        Keep { value, max_age: (seconds > 12 * HOUR).then_some(seconds) }
+    }
 }
 
 /// Signs this browser in as `person`, in place of whoever was signed in here. With `keep`, it stays
@@ -230,9 +244,7 @@ pub fn sign_in(
         Ok((id, endings))
     })?;
     auth.tell(endings);
-    // What is meant for this visit alone is forgotten as soon as the browser closes.
-    let lasts = expires_at - time;
-    Ok(Keep { value: format!("{id}.{secret}"), max_age: (lasts > 12 * HOUR).then_some(lasts) })
+    Ok(Keep::lasting(format!("{id}.{secret}"), expires_at - time))
 }
 
 /// Forgets a device, and with it all that applications hold because of it. They hear of it once the

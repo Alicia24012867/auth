@@ -11,7 +11,7 @@ use axum::{
 use serde::Serialize;
 use serde_json::Value;
 
-use super::visitor::cookie_name;
+use super::visitor::{STAYS_OUT, cookie_name};
 use crate::{config::Config, devices::Keep};
 
 /// Why a request isn't answered as asked.
@@ -84,7 +84,7 @@ pub fn go(place: &str) -> Response {
     }
 }
 
-/// Hands a browser a cookie that only this host sees, and no script.
+/// Hands a browser a cookie that no script sees, and no other host unless they share it.
 pub fn cookie(config: &Config, name: &str, keep: &Keep) -> HeaderValue {
     let mut line =
         format!("{}={}; Path=/; HttpOnly; SameSite=Lax", cookie_name(config, name), keep.value);
@@ -93,6 +93,9 @@ pub fn cookie(config: &Config, name: &str, keep: &Keep) -> HeaderValue {
     }
     if config.secure() {
         line += "; Secure";
+    }
+    if name == STAYS_OUT {
+        line += &format!("; Domain={}", config.rp_id);
     }
     HeaderValue::from_str(&line).expect("cookies here are plain letters")
 }
@@ -204,17 +207,19 @@ impl<S: Send + Sync> FromRequest<S> for Signed {
     }
 }
 
-/// Only paths on this service may follow a sign-in; anything else goes to the account page.
-pub fn local_path(value: Option<&str>) -> &str {
+/// Whether an address stays on the host that leads to it.
+pub fn is_local_path(path: &str) -> bool {
     // Browsers drop tabs and line breaks from addresses, so "/<tab>/evil.example" would become
     // "//evil.example", another site: no control characters at all, and no second slash.
-    let fits = |path: &&str| {
-        path.starts_with('/')
-            && !path.starts_with("//")
-            && !path.starts_with("/\\")
-            && path.bytes().all(|byte| byte.is_ascii_graphic())
-    };
-    value.filter(fits).unwrap_or("/account")
+    path.starts_with('/')
+        && !path.starts_with("//")
+        && !path.starts_with("/\\")
+        && path.bytes().all(|byte| byte.is_ascii_graphic())
+}
+
+/// Only paths on this service may follow a sign-in; anything else goes to the account page.
+pub fn local_path(value: Option<&str>) -> &str {
+    value.filter(|path| is_local_path(path)).unwrap_or("/account")
 }
 
 pub fn escape(text: &str) -> String {

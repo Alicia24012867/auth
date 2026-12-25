@@ -4,7 +4,7 @@ use std::{cell::RefCell, collections::BTreeMap, fs, path::PathBuf, sync::OnceLoc
 
 use auth::{
     Auth, Service,
-    config::Config,
+    config::{self, Config},
     db::DAY,
     links,
     oidc::keys::Keys,
@@ -69,6 +69,15 @@ impl Site {
 
     /// With what is already in a folder.
     pub async fn on(issuer: &str, folder: PathBuf) -> Site {
+        Site::answering_for(&[], issuer, folder).await
+    }
+
+    /// With websites of its own (src/sites), each with the folder of its documents.
+    pub async fn answering_for(sites: &[(&str, PathBuf)], issuer: &str, folder: PathBuf) -> Site {
+        let sites = sites.iter().map(|(origin, documents)| config::Site {
+            origin: (*origin).to_owned(),
+            documents: documents.clone(),
+        });
         let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let at = format!("http://localhost:{port}");
@@ -84,6 +93,7 @@ impl Site {
             data: folder.clone(),
             port,
             proxy_key: Some(PROXY_KEY.into()),
+            sites: sites.collect(),
         };
         let auth = Service::new(config.checked().unwrap()).unwrap();
         let (running, stopped) = oneshot::channel::<()>();
@@ -94,9 +104,14 @@ impl Site {
     }
 
     pub fn browser(&self) -> Browser {
+        self.browser_at(&self.auth.config.issuer)
+    }
+
+    /// One that visits another host which the service answers on, where it has other cookies.
+    pub fn browser_at(&self, origin: &str) -> Browser {
         Browser {
             at: self.at.clone(),
-            origin: self.auth.config.issuer.clone(),
+            origin: origin.into(),
             client: Client::builder().redirect(Policy::none()).no_proxy().build().unwrap(),
             cookies: RefCell::default(),
             ip: RefCell::new("203.0.113.7".into()),
@@ -219,6 +234,8 @@ impl Browser {
             let page = how == How::Page;
             all.insert("sec-fetch-mode", if page { "navigate" } else { "cors" }.into());
             all.insert("sec-fetch-dest", if page { "document" } else { "empty" }.into());
+            let itself = page && method == Method::GET;
+            all.insert("sec-fetch-site", if itself { "none" } else { "same-origin" }.into());
             all.insert("accept", if page { "text/html" } else { "application/json" }.into());
             if method != Method::GET {
                 all.insert("origin", self.origin.clone());

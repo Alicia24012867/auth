@@ -2,6 +2,7 @@
 //!
 //! - web/: the pages, and what keeps them safe. pages/ is what they look like.
 //! - oidc/: OpenID Connect, by which applications sign people in here.
+//! - sites/: the websites without a server of their own, which this service answers for.
 //! - people, devices, links, passkeys, passwords, apps, events: what the service knows, each with
 //!   its part of the database.
 
@@ -18,6 +19,7 @@ pub mod passkeys;
 pub mod passwords;
 pub mod people;
 pub mod secrets;
+pub mod sites;
 pub mod web;
 pub mod when;
 
@@ -54,6 +56,7 @@ pub type Auth = Arc<Service>;
 impl Service {
     pub fn new(config: Config) -> Result<Auth> {
         let db = Db::open(&config.data)?;
+        db.change(|db| sites::register(db, &config.sites))?;
         let keys = Keys::load(&config.data)?;
         let passkeys = Passkeys::new(&config)?;
         let passwords = Passwords::new()?;

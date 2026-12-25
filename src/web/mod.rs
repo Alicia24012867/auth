@@ -25,13 +25,14 @@ use axum::{
 };
 use serde_json::json;
 use tokio::net::TcpListener;
+use tower::ServiceExt;
 use url::Url;
 
 use crate::{
     Auth, Service, apps,
     devices::{self, Proof, SignedIn},
     events::{self, Note},
-    oidc, pages, people,
+    oidc, pages, people, sites,
     web::{
         http::{Failure, Trouble},
         visitor::Visitor,
@@ -79,7 +80,19 @@ pub fn enter_by_network(auth: &Service, visitor: &Visitor) -> Result<Entered> {
     Ok(Entered { signed_in, cookie: Some(http::cookie(&auth.config, visitor::DEVICE, &keep)) })
 }
 
+/// Each host is answered by the routes that are its own: a site's (sites/), or this service's.
 pub fn router(auth: Auth) -> Router {
+    let (service, sites) = (service(auth.clone()), sites::router(auth.clone()));
+    Router::new().fallback(async move |mut request: Request| {
+        let host = request.headers().get(header::HOST).and_then(|host| host.to_str().ok());
+        let site = auth.config.sites.iter().find(|site| Some(site.host()) == host);
+        let Some(site) = site else { return service.oneshot(request).await };
+        request.extensions_mut().insert(site.clone());
+        sites.oneshot(request).await
+    })
+}
+
+fn service(auth: Auth) -> Router {
     let pages = signin::routes()
         .merge(account::routes())
         .merge(admin::routes(auth.clone()))
@@ -130,31 +143,39 @@ pub async fn serve(
     }
 }
 
-/// Whether a request that changes something comes from a page of this service. Browsers name the
-/// page's origin with every POST, and another site's form or script can't pass for this one.
-fn is_from_here(issuer: &str, headers: &HeaderMap) -> bool {
+/// Whether a request that changes something comes from a page of `origin`, where it is sent to.
+/// Browsers name the page's origin with every POST, and another site's form or script can't pass
+/// for this one.
+pub fn is_from(origin: &str, headers: &HeaderMap) -> bool {
     let sent = |name| headers.get(name).map(|value| value.to_str().unwrap_or_default());
-    if let Some(origin) = sent("origin") {
-        return origin == issuer;
+    if let Some(sent) = sent("origin") {
+        return sent == origin;
     }
     if let Some(site) = sent("sec-fetch-site") {
         return site == "same-origin";
     }
     let referer = sent("referer").and_then(|referer| Url::parse(referer).ok());
-    referer.is_some_and(|referer| referer.origin().ascii_serialization() == issuer)
+    referer.is_some_and(|referer| referer.origin().ascii_serialization() == origin)
 }
 
 async fn own_pages_only(State(auth): State<Auth>, request: Request, next: Next) -> Response {
     let changes = !matches!(*request.method(), Method::GET | Method::HEAD);
-    if changes && !is_from_here(&auth.config.issuer, request.headers()) {
+    if changes && !is_from(&auth.config.issuer, request.headers()) {
         let message = "This request came from another site.";
         return Failure::say(StatusCode::FORBIDDEN, message).into_response();
     }
     next.run(request).await
 }
 
-/// Longer than anything here takes, password hashing in a queue included.
-const PATIENCE: Duration = Duration::from_secs(30);
+/// The answer, unless it takes longer than anything here does, password hashing in a queue
+/// included.
+pub async fn patiently(answer: impl Future<Output = Response>) -> Response {
+    const PATIENCE: Duration = Duration::from_secs(30);
+    tokio::time::timeout(PATIENCE, answer).await.unwrap_or_else(|_| {
+        Failure::say(StatusCode::SERVICE_UNAVAILABLE, "That took too long. Please try again.")
+            .into_response()
+    })
+}
 
 /// Around every request: only for this host, not for too long, and answered in the way it asks,
 /// with what tells browsers to be careful.
@@ -171,11 +192,7 @@ async fn guard(
     if host != mine && request.uri().path() != "/healthz" {
         return StatusCode::MISDIRECTED_REQUEST.into_response();
     }
-    let answered = tokio::time::timeout(PATIENCE, next.run(request)).await;
-    let mut answer = answered.unwrap_or_else(|_| {
-        Failure::say(StatusCode::SERVICE_UNAVAILABLE, "That took too long. Please try again.")
-            .into_response()
-    });
+    let mut answer = patiently(next.run(request)).await;
     if let Some(trouble) = answer.extensions_mut().remove::<Trouble>() {
         let status = answer.status();
         answer = if visitor.wants_json {
