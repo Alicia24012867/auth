@@ -1,11 +1,13 @@
-# auth.nymphilia.com, in /srv/auth/compose.yml on the server. CI hands over each image of auth/
-# and /srv/site/bin/image tags it nymphilia/auth:live before starting it. The database and the
+# auth.nymphilia.com, in /srv/auth/compose.yml on the server. CI hands over each image, and
+# /srv/site/bin/image tags it nymphilia/auth:live before starting it. The database and the
 # signing keys stay in /srv/auth/data, which only the server has.
 name: auth
 
 services:
   auth:
     image: nymphilia/auth:live
+    # Only what was handed over runs here, never an image of the same name from Docker Hub.
+    pull_policy: never
     container_name: auth
     restart: unless-stopped
     environment:
@@ -13,15 +15,21 @@ services:
       # Passkeys belong to nymphilia.com, so the site itself may ask for them one day.
       AUTH_RP_ID: nymphilia.com
       AUTH_HOME: https://nymphilia.com/
+      # Caddy shows this key with every request; without it, no one's word for where a request
+      # comes from is believed. See auth.caddy.
+      AUTH_PROXY_KEY_FILE: /run/auth-network.key
     volumes:
       - ./data:/data
+      - /srv/proxy/conf/auth-network.key:/run/auth-network.key:ro
     # Caddy, on the same network, is the only way in.
     networks: [proxy]
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    # Checking a password takes 64 MB for a moment, one at a time.
     mem_limit: 192m
+    pids_limit: 64
     logging:
       driver: json-file
       options:

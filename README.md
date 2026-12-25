@@ -1,103 +1,202 @@
 # 登录服务 auth.nymphilia.com
 
-nymphilia.com 和以后的应用都在这里登录。它是标准的 OpenID Connect 服务，协议部分交给通过 OpenID 官方认证的 [oidc-provider](https://github.com/panva/node-oidc-provider)；邀请、通行密钥和管理页是自己写的。Node 24 直接运行 TypeScript，数据存在 SQLite 里。
+nymphilia.com 这个域名下所有需要登录的网页都在这里登录，博客只是其中一个应用。它是标准的 OpenID Connect 服务，用 Rust 写成一个静态程序：页面和数据库的升级步骤都编在里面，镜像里除了它只有一份 CA 证书。数据存在 SQLite 里。
 
 ## 怎么登录
 
-- **邀请链接**：管理员在 `/admin` 为某人生成，有效期 1、7 或 30 天，只能用一次。打开后点一下按钮，这台设备就记住此人一年；浏览器支持时，页面会建议顺手加一个通行密钥。在微信里打开也能用。
-- **通行密钥**：属于 `nymphilia.com`。管理员只用这种方式登录，管理页每 12 小时要求重新验证一次。
-- 应用请求登录时，已经记住此人的设备直接回到应用，不再询问。
+| 方式       | 这台设备记住多久                                              | 管理页 |
+| ---------- | ------------------------------------------------------------- | ------ |
+| 通行密钥   | 一年                                                          | 能进   |
+| 邮箱密码   | 勾选“Keep me signed in”是一年，否则到关闭浏览器，最多 12 小时 | 不能进 |
+| 一次性链接 | 一年                                                          | 不能进 |
+| 可信网络   | 12 小时，离开这个网络就失效                                   | 不能进 |
 
-停用某人、删除某人或移除一台设备时，服务立刻向相关的应用发送 back-channel logout。此后，此人的刷新令牌和 `/me` 请求都会失败。
+- **一次性链接**：管理员在 `/admin` 邀请某人时生成，有效期 1、7 或 30 天；给已经在的人再生成一个，有效期 7 天；给管理员的只有 1 天。对方打开后可以创建通行密钥，也可以设置登录邮箱和密码；做完一样，页面会接着建议另一样，以后用哪种都能登录。只打开链接不算用掉，所以微信之类的预览不会让它失效。
+- **通行密钥**属于 `nymphilia.com`。管理页只认 12 小时内用过的通行密钥，不管这个人是怎么进来的。
+- **应用请求登录时**，已经记住此人的设备直接回到应用，不再询问。
+- 停用或删除某人、移除一台设备、换另一个人登录时，服务立刻通知相关的应用（back-channel logout），此人的令牌也马上失效。
 
-## 第一次使用
+### 可信网络：免登录的白名单
 
-域名指向服务器、运行过 `go-live` 之后（见 [deploy/README.md](../deploy/README.md)）：
+从白名单里的地址打开需要登录的网页，会直接以选定的那个人登录并跳转，中间没有登录页。
+
+1. **哪些地址**：写在服务器的 `/srv/proxy/conf/auth-networks.caddy` 里，一行一个网络。真实地址只在服务器上，因为这个仓库是公开的；格式见 [deploy/auth-networks.example.caddy](deploy/auth-networks.example.caddy)。加入两台服务器之间私有网络的设备自动在内，不用改文件。改完执行：
+
+   ```sh
+   ssh nyc docker exec caddy caddy reload --config /etc/caddy/Caddyfile
+   ```
+
+2. **登录成谁**：在 `/admin/networks` 里选，也可以在服务器上执行 `docker exec auth auth network <名字>`；`off` 关闭整个功能。
+
+要留意：这些网络里的每个人和每个程序都算作选定的那个人，包括共用 VPN 的人。所以这种登录不能进管理页，也不能改通行密钥、密码和邮箱。在这种网络里主动登出之后，12 小时内不会自动登录，登录页会先列出那个人，点一下就进来，也可以选“Use another account”。
+
+服务只相信 Caddy 说的来源：Caddy 先删掉请求自带的 `X-Trusted-Network`，再按真实地址写上；每个请求还带着一把只有服务器上才有的钥匙（`auth-network.key`），别的容器冒充不了。
+
+## 命令
+
+在服务器上用 `ssh nyc docker exec auth auth <命令>` 执行：
 
 ```sh
-ssh nyc docker exec auth node src/cli.ts bootstrap --name <你的名字>
-```
-
-一小时内，在手机或电脑的浏览器里打开它打印的链接，创建通行密钥，随后进入 `/admin`。
-
-其他命令：
-
-```sh
-ssh nyc docker exec auth node src/cli.ts setup-link               # 管理员的新通行密钥链接，比如换了手机
-ssh nyc docker exec auth node src/cli.ts setup-link <名字或 id>   # 某个人的
-ssh nyc docker exec auth node src/cli.ts people                   # 列出所有人
+auth bootstrap --name <你的名字>   # 第一次使用：建立管理员，打印一小时内有效的链接
+auth link                          # 唯一的管理员的新链接，比如换了手机
+auth link <名字或 id>              # 某个人的新链接
+auth network [<名字或 id> | off]   # 查看或选定可信网络登录成谁
+auth people                        # 列出所有人
 ```
 
 ## 管理页 `/admin`
 
-- **人**：名字、分组和邮箱（可选）；邀请链接；停用或恢复；删除；设备、通行密钥和最近的登录记录。给管理员的是通行密钥设置链接，不是邀请链接。
-- **分组**：默认有 admin、friends、family，可以再加。应用按分组决定谁能看什么。
-- **应用**：登记 OpenID Connect 应用。客户端密钥只显示一次；可以重新生成，旧的立刻失效。
+- **People**：邀请人；每个人的登录方式、设备和最近的记录；停用、恢复或删除。名字、分组和登录邮箱在“Edit”里改。
+- **Groups**（同一页）：默认有 admin、friends、family，可以再加。应用按分组决定谁能看什么。
+- **Apps**：登记 OpenID Connect 应用，地址之类的在“Edit”里改。客户端密钥只显示一次；可以重新生成，旧的立刻失效。
+- **Networks**：可信网络登录成谁。
+- **Activity**：一年内发生的事，按日期排列。
+- **Account**：自己的账户，和其他人看到的一样。登出也在这里。
 
 ## 应用怎么接入
 
-博客后端就是这里的一个应用。登记后，应用需要知道这些：
+登记后，应用需要知道这些：
 
 - **配置信息**：`https://auth.nymphilia.com/.well-known/openid-configuration`，其中有各个端点的地址。
-- **流程**：授权码流程，必须带 PKCE（S256）。保存密钥的应用用 HTTP Basic 发送客户端密钥（`client_secret_basic`）；不保存密钥的应用只靠 PKCE。
-- **身份信息**：scope 用 `openid profile groups`。ID 令牌和 `/me` 都带 `sub`（不会变的 id）、`name` 和 `groups`。管理员填了邮箱时，`email` scope 给出 `email`（`email_verified` 为 false）。
-- **令牌**：访问令牌和 ID 令牌 10 分钟，刷新令牌最长 30 天，都用 RS256 签名，公钥在 `/jwks`。允许刷新令牌的应用每次登录都会得到一个；每次刷新，应用都会得知停用和分组的变化。
-- **登出**：把用户送到 `/session/end`。登出页上可以选择只登出这个应用（设备仍记得此人），或者让这台设备也忘掉此人。
-- **back-channel logout**：服务把 `logout_token`（一个 JWT，带 `sub` 和 `sid`）POST 到应用登记的地址，应用验证签名后结束对应的会话。这个地址必须是公网地址：为防止 SSRF，服务不向 localhost 和内网地址发请求。
+- **流程**：只有授权码流程，必须带 PKCE（S256）。保存密钥的应用用 HTTP Basic 发送客户端密钥（`client_secret_basic`）；不保存密钥的应用只靠 PKCE。
+- **身份信息**：scope 用 `openid profile groups`。ID 令牌和 `/me` 都带 `sub`（不会变的 id）、`name` 和 `groups`。有登录邮箱的人，`email` scope 给出 `email`（没有发信验证过，所以 `email_verified` 为 false）。ID 令牌里的 `amr` 是登录方式：`passkey`、`password`、`link` 或 `network`。
+- **令牌**：ID 令牌用 RS256 签名，公钥在 `/jwks`，和访问令牌一样有效 10 分钟。刷新令牌最长 30 天，也不会比这台设备的登录更久；每次刷新，应用都会得知停用和分组的变化。不保存密钥的应用每次刷新都会换一个新的刷新令牌，保存密钥的应用在它过了七成寿命后换新，所以每次都要存下回答里的那个。换下来的旧令牌再被使用，这次登录的全部令牌作废。
+- **再确认一次**：`prompt=login` 或 `max_age` 让人重新出示通行密钥或密码，可信网络不算。
+- **登出**：把用户送到 `/session/end`。那里可以选择只登出这个应用，或者全部登出。
+- **back-channel logout**：服务把 `logout_token`（一个 JWT，带 `sub` 和 `sid`）POST 到应用登记的地址，应用验证签名后结束对应的会话。地址必须是公网的 `https://`，服务不向内网地址发请求。
 - **本地开发**：登记为本机应用（native）时，跳转地址可以用 `http://localhost/…` 或 `http://127.0.0.1/…`，端口任意。
+
+## 安全
+
+- 数据库里没有能直接用的秘密：设备、链接、令牌和客户端密钥只存 SHA-256，密码存 Argon2id（64 MiB，3 遍）。
+- 密码至少 10 个字符，常见的、容易猜的不收。邮箱不存在和密码不对，得到的回答一样，花的时间也一样。
+- 同一个账户连错 5 次要等 15 分钟；以前登录成功过的浏览器单独计数，陌生人乱试不会把本人锁在外面。同一个地址 15 分钟内最多试 20 次密码。
+- 改通行密钥、密码或邮箱之前，要在 15 分钟内出示过通行密钥或密码。没有人能删掉自己唯一的登录方式。改密码会让其他设备都退出。
+- 每一页都带严格的 CSP，没有内联的脚本和样式，禁止被嵌入；别的网站发来的表单一律拒绝；只回应自己的域名。
+- 容器只读、没有特权，镜像里没有 shell。
 
 ## 本地开发
 
+需要 Rust 1.100 或更新。
+
 ```sh
-cd auth
-npm ci
-npm run dev      # http://localhost:3000，数据在 auth/data/，不进仓库
-npm run check    # 格式、类型、资源副本检查和全部测试；通行密钥测试需要 Chrome
-npm run format   # 按仓库根目录的 Prettier 设置排版代码
-npm run assets   # 网站的字体样式或图标改动后，更新 public/ 里的副本
+cargo run                # http://localhost:3000，数据在 data/，不进仓库
+cargo run -- bootstrap --name <名字>
+cargo test               # 页面、协议、数据库升级；用软件模拟通行密钥
+cargo fmt && cargo clippy --all-targets
 ```
 
-本地第一次使用时运行 `node src/cli.ts bootstrap --name <名字>`。
+`e2e/` 用真实的 Chrome（带虚拟的通行密钥）和通过 OpenID 官方认证的客户端 [openid-client](https://github.com/panva/openid-client) 检查编译好的程序，需要 Node.js 24：
 
-页面的样子写在 `public/style.css`：与网站相同的天空、云、花瓣、小花和花体标题，跟随系统的浅色或深色；登录卡片浮在整屏的天空上，管理页只在标题后面有一段。颜色与图形是网站 `web/src/styles/global.css`、`clouds.svg` 和 `flower.svg` 的副本，网站改动后在这里同步。系统开启减少动态效果时全部静止。
+```sh
+cargo build --all-targets && npm ci --prefix e2e && npm --prefix e2e test
+```
 
-页面写在 `html` 模板字符串里，由手工排版：仓库的 `.prettierrc.json` 让 Prettier 不改动 `auth/` 里模板的内容，否则页面里的空白会变。
+博客后端的接口测试用的登录服务也在这里：`cargo run --example contract_issuer`，由博客仓库启动。
 
-| 环境变量       | 默认值                   | 作用                                                    |
-| -------------- | ------------------------ | ------------------------------------------------------- |
-| `AUTH_ISSUER`  | `http://localhost:3000`  | 服务自己的地址；服务器上是 `https://auth.nymphilia.com` |
-| `AUTH_RP_ID`   | issuer 的域名            | 通行密钥所属的域名；服务器上是 `nymphilia.com`          |
-| `AUTH_HOME`    | `https://nymphilia.com/` | 登录页“返回网站”的去处，也是直接在这里登录后的去处      |
-| `AUTH_RP_NAME` | `nymphilia.com`          | 密码管理器里通行密钥旁显示的名字                        |
-| `AUTH_DATA`    | `data`                   | 数据库和密钥所在的文件夹                                |
-| `PORT`         | `3000`                   | 端口                                                    |
+| 环境变量              | 默认值                   | 作用                                                    |
+| --------------------- | ------------------------ | ------------------------------------------------------- |
+| `AUTH_ISSUER`         | `http://localhost:3000`  | 服务自己的地址；服务器上是 `https://auth.nymphilia.com` |
+| `AUTH_RP_ID`          | issuer 的域名            | 通行密钥所属的域名；服务器上是 `nymphilia.com`          |
+| `AUTH_HOME`           | `https://nymphilia.com/` | 从这里回到网站的去处                                    |
+| `AUTH_RP_NAME`        | `nymphilia.com`          | 密码管理器里通行密钥旁和各页上显示的名字                |
+| `AUTH_PROXY_KEY_FILE` | 无                       | Caddy 那把钥匙的文件；没有它，可信网络不起作用          |
+| `AUTH_DATA`           | `data`                   | 数据库和密钥所在的文件夹                                |
+| `PORT`                | `3000`                   | 端口                                                    |
 
 用 `http://` 地址时，Cookie 不带 Secure 标记和 `__Host-` 前缀，只适合本地开发。
+
+### 页面的样子
+
+参考 Google 的登录页和账户页，简洁为先：浅灰蓝的底，白色的圆角，只有一种蓝色，用系统自带的字体，没有图片、动画和标志。跟随系统的浅色或深色。页面上的话只说整个域名，不提哪一个应用，除非正是它请人登录。
+
+每一页都是一列，由三样东西组成：
+
+- **标题**：一句话说这是什么，必要时下面再有一行说明。最要紧的一件事是标题右边的按钮。
+- **列表**：每行一件东西或一件能做的事，行与行之间留一条细缝，整体是圆角。能点的行整行都能点：右边有箭头的通往另一页，蓝字的是要做的事，红字的是彻底删除。
+- **表单卡片**：每张表单都有自己的一页，按钮在右下角。
+
+登录前只有一张居中的卡片，标题和列表都在里面；手机上没有卡片，整页就是它。登录方式先列成列表，选了密码才换成输入框；用密码登录过的浏览器，或者只有密码的人，一打开就是输入框。没有脚本时，两者之间是普通的链接（`?by=password`、`?by=other`）。
+
+实心按钮每页最多一个，就是最可能要按的那个。进行到哪一步由按下的那一处自己说（`data-busy` 里的“Signing in…”）。出了什么错写在相关的输入框下面，密码框下面一直留着这个位置，所以按钮不会被推走；服务用 `Failure::Field` 说明是哪个输入框，不说就是密码框。
+
+这些都在 `src/pages/parts.rs` 里：`title`、`part`（带小标题的列表）、`row`（一行）和 `field`（一个输入框）。颜色都在 `public/style.css` 的开头。
+
+`public/` 里的文件，地址带着内容的哈希，浏览器长期保存，内容变了地址也变。新增文件时在 `src/web/assets.rs` 里登记。
 
 ## 数据
 
 服务器上的 `/srv/auth/data` 里有两样东西，都只在服务器上，不进仓库：
 
-- `auth.db`：SQLite 数据库（WAL 模式），存人、分组、设备、通行密钥、链接、应用和记录。记录保留一年，过期的链接 30 天后删除。
+- `auth.db`：SQLite 数据库（WAL 模式）。记录保留一年，过期的链接 30 天后删除。
 - `keys.json`：签名密钥，第一次启动时生成。
+
+数据库的升级步骤在 `migrations/`，启动时自动执行，只增加、不改动已有的步骤。第一版是用 TypeScript 写的，它的数据库原样接着用，那一版也还能打开升级后的数据库。
 
 DigitalOcean 的 Backups 会把它们一起备份。丢了 `keys.json`，应用手里的令牌全部失效，大家需要重新登录；丢了 `auth.db`，需要重新邀请所有人。
 
 ## 发布
 
-推送 `main` 且 `auth/` 有改动时，`.github/workflows/auth.yml` 运行测试、构建镜像并试运行，再交给服务器；新镜像健康才上线，否则自动退回上一版。详见 [deploy/README.md](../deploy/README.md)。
+`.github/workflows/deploy.yml` 对每次推送 `main` 和每个拉取请求做同样的检查；只改了 Markdown 文件的推送不运行。
+
+1. **test**：格式、clippy、全部测试，再用 Chrome 和认证过的客户端走一遍。
+2. **image**：构建镜像 `nymphilia/auth:<提交号>`，用服务器上同样的 compose 文件和 Caddy 配置预演一次（`deploy/rehearse.sh`）：从可信网络直接进来，从别处进不来，冒充的也进不来。镜像保存为这次运行的附件 `image`，保留 14 天。
+3. **publish**：只在 `main` 上，而且仓库有 Actions secret `VPS_DEPLOY_KEY` 时，把镜像交给服务器。服务器确认包里只有这一个镜像，载入并启动它，最多等 90 秒，直到健康检查通过；不健康就自动退回上一版。
+
+没有 `VPS_DEPLOY_KEY` 时手动交付，拉取请求里的镜像也可以：
+
+```sh
+gh run download <运行编号> --repo Alicia24012867/auth --name image
+ssh nyc /srv/site/bin/image auth <40 位提交号> < image.tar.gz
+```
+
+这把部署密钥在服务器的 `~/.ssh/authorized_keys` 里用 `restrict,command="/srv/site/bin/deploy auth"` 限制：只能交付登录服务的镜像，不能登录，也不能发布别的东西。
+
+### 回滚
+
+```sh
+ssh nyc /srv/site/bin/activate auth                    # 列出保留的镜像，* 是当前在线的
+ssh nyc /srv/site/bin/activate auth <40 位提交号>      # 切回这一个；不健康时自动退回
+```
+
+服务器保留最新的 3 个镜像，外加在线的那个。
+
+### 服务器上的文件
+
+| 仓库里                               | 服务器上                              | 作用                                            |
+| ------------------------------------ | ------------------------------------- | ----------------------------------------------- |
+| `deploy/compose.yml`                 | `/srv/auth/compose.yml`               | 容器                                            |
+| `deploy/auth.caddy`                  | `/srv/proxy/conf/auth.caddy`          | HTTPS、HSTS、压缩，辨认可信网络，把请求转给容器 |
+| `deploy/auth-networks.example.caddy` | `/srv/proxy/conf/auth-networks.caddy` | 可信网络的地址；真实的那份只在服务器上          |
+| —                                    | `/srv/proxy/conf/auth-network.key`    | Caddy 出示给服务的钥匙，权限 0400               |
+
+页面的安全头由服务自己设置。这些文件改动后不会自动同步，需要手动复制到服务器再生效：
+
+```sh
+scp deploy/compose.yml nyc:/srv/auth/ && ssh nyc docker compose -f /srv/auth/compose.yml up -d
+scp deploy/auth.caddy nyc:/srv/proxy/conf/ && ssh nyc docker exec caddy caddy reload --config /etc/caddy/Caddyfile
+```
+
+钥匙只需要生成一次。要换新的，先删掉旧的，再重启登录服务：
+
+```sh
+ssh nyc 'cd /srv/proxy/conf && rm -f auth-network.key && umask 377 && openssl rand -hex 32 > auth-network.key && docker restart auth'
+```
+
+接收镜像、切换版本的脚本（服务器上 `/srv/site/bin/` 里的 `deploy`、`image` 和 `activate`）和博客后端共用，放在博客仓库的 [deploy/](https://github.com/Alicia24012867/Alicia24012867.github.io/tree/main/deploy)。
 
 ## 代码
 
-| 位置                                                                 | 内容                                                           |
-| -------------------------------------------------------------------- | -------------------------------------------------------------- |
-| `src/main.ts`、`src/config.ts`                                       | 启动和退出、每小时清理过期数据；从环境变量读取配置             |
-| `src/provider.ts`                                                    | oidc-provider 的设置：令牌时长、身份信息、登出页               |
-| `src/app.ts`、`src/routes.ts`、`src/http.ts`                         | 请求处理、页面路由、安全头和跨站请求检查                       |
-| `src/pages.ts`、`src/html.ts`、`public/`                             | 页面和样式，沿用网站的字体和配色                               |
-| `src/admin.ts`                                                       | 管理页                                                         |
-| `src/people.ts`、`src/devices.ts`、`src/passkeys.ts`、`src/links.ts` | 人和分组、设备、通行密钥、邀请和设置链接                       |
-| `src/sessions.ts`、`src/apps.ts`                                     | 结束会话并通知应用；登记的应用                                 |
-| `src/db.ts`、`src/adapter.ts`、`src/keys.ts`                         | 数据库、oidc-provider 的存储、签名密钥                         |
-| `src/cli.ts`                                                         | 服务器上用的命令                                               |
-| `test/`                                                              | OIDC 全流程、页面和管理页的测试；通行密钥用 headless Chrome 测 |
+| 位置                                                                     | 内容                                                    |
+| ------------------------------------------------------------------------ | ------------------------------------------------------- |
+| `src/main.rs`、`src/config.rs`                                           | 启动、退出和服务器上用的命令；从环境变量读取配置        |
+| `src/web/`                                                               | 登录、账户和管理的请求；安全头、跨站检查、来源和 Cookie |
+| `src/pages/`、`public/`                                                  | 页面的样子：HTML、样式和脚本                            |
+| `src/oidc/`                                                              | OpenID Connect：授权、令牌、登出和签名密钥              |
+| `src/people.rs`、`devices.rs`、`links.rs`、`passkeys.rs`、`passwords.rs` | 人和分组、设备、一次性链接、通行密钥、密码              |
+| `src/apps.rs`、`events.rs`、`limits.rs`、`db.rs`、`secrets.rs`           | 登记的应用、记录、次数限制、数据库、哈希和随机数        |
+| `migrations/`                                                            | 数据库的升级步骤                                        |
+| `tests/`、`e2e/`                                                         | 用 Rust 写的测试；用 Chrome 和认证过的客户端做的检查    |
+| `examples/contract_issuer.rs`                                            | 博客后端的接口测试用的登录服务                          |
+
+它原来是[博客仓库](https://github.com/Alicia24012867/Alicia24012867.github.io)里的 `auth/`，2026-12-24 带着历史独立出来，同一天用 Rust 重写。

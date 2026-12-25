@@ -1,0 +1,12 @@
+{
+  "name": "auth-e2e",
+  "private": true,
+  "type": "module",
+  "description": "The built program, tried in a real browser and by the certified OpenID Connect client",
+  "scripts": {
+    "test": "node --disable-warning=ExperimentalWarning --test"
+  },
+  "devDependencies": {
+    "openid-client": "6.8.9"
+  }
+}

@@ -1,5 +1,6 @@
 *
-!package.json
-!package-lock.json
-!src/
+!Cargo.toml
+!Cargo.lock
+!migrations/
 !public/
+!src/
