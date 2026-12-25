@@ -63,7 +63,7 @@ fn show_again(next: &str) -> Failure {
 /// Someone who showed who they are a moment ago. Anyone else shows it again first.
 fn proven(auth: &Service, visitor: &Visitor, next: &str) -> Result<SignedIn, Failure> {
     let here = signed_in(auth, visitor, next)?;
-    if here.device.is_fresh() { Ok(here) } else { Err(show_again(next)) }
+    if here.is_fresh() { Ok(here) } else { Err(show_again(next)) }
 }
 
 /// Someone who showed who they are at all: the network alone changes nothing.
@@ -155,15 +155,25 @@ fn last_way(what: &str) -> Failure {
     Failure::say(StatusCode::CONFLICT, message)
 }
 
+/// Without their last passkey, an administrator can't open the admin pages again.
+pub fn last_passkey() -> Failure {
+    let message = "This is your only passkey. Add another before you remove it.";
+    Failure::say(StatusCode::CONFLICT, message)
+}
+
 async fn remove_passkey(
     State(auth): State<Auth>,
     visitor: Visitor,
     Path(id): Path<String>,
 ) -> Answer {
     let SignedIn { person, .. } = proven(&auth, &visitor, "/account")?;
-    // A password doesn't open the admin pages.
-    if person.passkeys == 1 && (person.is_admin() || !person.has_password()) {
-        return Err(last_way("this passkey"));
+    if person.passkeys == 1 {
+        if person.is_admin() {
+            return Err(last_passkey());
+        }
+        if !person.has_password() {
+            return Err(last_way("this passkey"));
+        }
     }
     auth.db.change(|db| {
         if passkeys::delete(db, &id, &person.id)? {

@@ -12,6 +12,7 @@ use axum::{
 use url::Url;
 
 use super::{
+    account::last_passkey,
     enter,
     http::{Answer, Failure, Fields, Form, Query, escape, go},
     visitor::Visitor,
@@ -446,10 +447,8 @@ async fn remove_passkey(
     let deed = Deed { admin: &admin, visitor: &visitor };
     let person = auth.db.attempt(|db| {
         let owner = passkeys::owner(db, &id)?.ok_or_else(|| Failure::Go("/admin".into()))?;
-        // Without their last passkey, an administrator can't open these pages again.
         if owner == admin.0.id && admin.0.passkeys == 1 {
-            let message = "This is your only passkey. Add another before you remove it.";
-            return Err(Failure::say(StatusCode::CONFLICT, message));
+            return Err(last_passkey());
         }
         passkeys::delete(db, &id, &owner)?;
         deed.log(db, "passkey-removed", Some(&owner), None)?;

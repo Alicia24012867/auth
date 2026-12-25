@@ -97,7 +97,9 @@ fn state(person: &Person, links: &[Link], groups: &[Group]) -> Html {
                 (None, None) => { "Never here" }
                 (None, Some(_)) => { "Invited" }
             }
-            @if person.seen_at.is_some() && !person.has_key() { (DOT) "no passkey or password yet" }
+            @if person.seen_at.is_some() && !person.can_confirm() {
+                (DOT) (if person.has_key() { "no passkey yet" } else { "no passkey or password yet" })
+            }
             @if let Some(link) = link {
                 @if person.seen_at.is_some() { (DOT) "a link" }
                 ", " (left(link)) " left"
@@ -215,7 +217,13 @@ pub fn person(about: &About) -> Page {
     let About { person, itself, .. } = *about;
     let at = format!("/admin/people/{}", person.id);
     let off = person.disabled_at.is_some();
-    let needs_one = !person.has_key() && about.links.is_empty();
+    let lacks_key = !person.has_key() && about.links.is_empty();
+    let why_link = match (about.links.is_empty(), person.has_key(), person.can_confirm()) {
+        (true, false, _) => "They need one to sign in",
+        // An administrator who has a password alone.
+        (true, true, false) => "They need one to create a passkey",
+        _ => "",
+    };
     let signs_in = html! {
         ul.rows {
             @for passkey in about.passkeys {
@@ -235,8 +243,8 @@ pub fn person(about: &About) -> Page {
             @if !off {
                 (row(does_now(&format!("{at}/link"), "Create a link"))
                     .icon(icons::ADD)
-                    .about(if needs_one { "They need one to sign in" } else { "" }))
-            } @else if needs_one {
+                    .about(why_link))
+            } @else if lacks_key {
                 (row("").about("No passkey and no password"))
             }
         }

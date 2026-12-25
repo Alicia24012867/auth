@@ -63,14 +63,13 @@ pub struct Device {
 }
 
 impl Device {
-    /// Changing how someone signs in needs them to have shown who they are a moment ago, so that
-    /// a device left open isn't enough to take an account over.
-    pub fn is_fresh(&self) -> bool {
-        self.proof != Proof::Network && now() - self.proven_at < 15 * MINUTE
+    /// Whether the admin pages open here.
+    pub fn has_fresh_passkey(&self) -> bool {
+        self.had_passkey_within(12 * HOUR)
     }
 
-    pub fn has_fresh_passkey(&self) -> bool {
-        self.passkey_at.is_some_and(|at| now() - at < 12 * HOUR)
+    fn had_passkey_within(&self, seconds: i64) -> bool {
+        self.passkey_at.is_some_and(|at| now() - at < seconds)
     }
 }
 
@@ -78,6 +77,20 @@ impl Device {
 pub struct SignedIn {
     pub device: Device,
     pub person: Person,
+}
+
+impl SignedIn {
+    /// Changing how someone signs in needs them to have shown who they are a moment ago, so that
+    /// a device left open isn't enough to take an account over. An administrator shows a passkey:
+    /// whoever knew no more than their password could add one of their own, and open the admin
+    /// pages with it.
+    pub fn is_fresh(&self) -> bool {
+        const FRESH: i64 = 15 * MINUTE;
+        if self.person.is_admin() {
+            return self.device.had_passkey_within(FRESH);
+        }
+        self.device.proof != Proof::Network && now() - self.device.proven_at < FRESH
+    }
 }
 
 const DEVICES: &str = "SELECT id, person_id, label, ip, method, created_at, seen_at, expires_at,

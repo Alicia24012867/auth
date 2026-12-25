@@ -76,13 +76,23 @@ async fn skipping_it_signs_in_one_device_but_no_administrator() {
     let again = "/login?again=1&next=%2Faccount";
     browser.make_passkey("/account/passkeys").await.goes_to(again);
 
+    // Nothing but a passkey opens the admin pages, so an administrator starts with one.
     let link = site.link(&alicia);
     let browser = site.browser();
-    assert!(!browser.open(&link).await.text.contains("Skip"));
-    let refused = browser.send(&format!("{link}/device"), &[]).await;
-    refused.says(403, "An administrator needs a passkey or a password.");
-    // It is still good for that.
+    let page = browser.open(&format!("{link}?by=password")).await;
+    page.says(200, "You’ll sign in to example.com with a passkey.");
+    for other in ["Skip", "Set a password", "type=\"password\"", "data-way hidden"] {
+        assert!(!page.text.contains(other), "{other}");
+    }
+    let form = [("email", "alicia@example.com"), ("password", PASSWORD)];
+    for (way, form) in [("device", &[][..]), ("password", &form)] {
+        let refused = browser.send(&format!("{link}/{way}"), form).await;
+        refused.says(403, "An administrator needs a passkey.");
+    }
+    // The link is still good for that, and a password can follow.
     browser.make_passkey(&format!("{link}/passkey")).await.goes_to("/welcome");
+    browser.open("/welcome").await.says(200, r#"href="/account/password">Set a password</a>"#);
+    browser.send("/account/password", &form).await.goes_to("/account");
 }
 
 #[tokio::test]
