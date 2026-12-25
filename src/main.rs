@@ -63,6 +63,9 @@ async fn serve() -> Result<()> {
     let port = auth.config.port;
     let listener = web::listen(port).await?;
     println!("auth: {}, listening on {port}", auth.config.issuer);
+    for site in &auth.config.sites {
+        println!("auth: answering for {} too", site.origin);
+    }
     let sweeping = auth.clone();
     tokio::spawn(async move {
         let mut hours = tokio::time::interval(Duration::from_secs(3600));

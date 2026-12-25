@@ -529,6 +529,7 @@ fn app_of(id: &str, form: &Fields) -> Result<App, Failure> {
             refresh_tokens: form.has("refresh"),
             native: form.has("native"),
             confidential: form.has("confidential"),
+            site: false,
         },
     };
     app.trouble().map_or(Ok(app), |trouble| Err(Failure::bad(trouble)))
@@ -539,8 +540,10 @@ async fn apps(State(auth): State<Auth>) -> Answer {
     Ok(show(&auth, page))
 }
 
+/// An app that is set up here, unlike a site.
 fn find_app(db: &rusqlite::Connection, id: &str) -> Result<App, Failure> {
-    apps::find(db, id)?.ok_or_else(|| Failure::missing("app"))
+    let app = apps::find(db, id)?.filter(|app| !app.settings.site);
+    app.ok_or_else(|| Failure::missing("app"))
 }
 
 async fn add_app(

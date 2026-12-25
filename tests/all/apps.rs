@@ -571,6 +571,7 @@ impl Listener {
             refresh_tokens: true,
             native: true,
             confidential: true,
+            ..Settings::default()
         };
         let app = save(site, App { id: id.into(), settings });
         Listener { app, heard: heard.into() }

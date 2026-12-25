@@ -91,7 +91,8 @@ async fn another_site_changes_nothing() {
     let site = Site::start().await;
     let (_, browser) = site.with_passkey("Mei", &[]).await;
     let post = async |headers: &[(&str, &str)]| {
-        browser.ask(Method::POST, "/logout", How::Page, headers, String::new()).await
+        let headers = [&[("sec-fetch-site", "")], headers].concat();
+        browser.ask(Method::POST, "/logout", How::Page, &headers, String::new()).await
     };
     let refusal = "This request came from another site.";
     for headers in [

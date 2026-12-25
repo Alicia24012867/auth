@@ -8,4 +8,5 @@ mod networks;
 mod safety;
 mod sign_in;
 mod site;
+mod sites;
 mod upgrade;

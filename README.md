@@ -1,6 +1,6 @@
 # 登录服务 auth.nymphilia.com
 
-nymphilia.com 这个域名下所有需要登录的网页都在这里登录，博客只是其中一个应用。它是标准的 OpenID Connect 服务，用 Rust 写成一个静态程序：页面和数据库的升级步骤都编在里面，镜像里除了它只有一份 CA 证书。数据存在 SQLite 里。
+nymphilia.com 这个域名下所有需要登录的网页都在这里登录：应用用标准的 OpenID Connect 接入，主页和 wiki 这样只有静态文件的网站，由它直接代为回答（见[没有后端的网站](#没有后端的网站)）。它用 Rust 写成一个静态程序：页面和数据库的升级步骤都编在里面，镜像里除了它只有一份 CA 证书。数据存在 SQLite 里。
 
 ## 怎么登录
 
@@ -48,7 +48,7 @@ auth people                        # 列出所有人
 
 - **People**：邀请人；每个人的登录方式、设备和最近的记录；停用、恢复或删除。名字、分组和登录邮箱在“Edit”里改。
 - **Groups**（同一页）：默认有 admin、friends、family，可以再加。应用按分组决定谁能看什么。
-- **Apps**：登记 OpenID Connect 应用，地址之类的在“Edit”里改。客户端密钥只显示一次；可以重新生成，旧的立刻失效。
+- **Apps**：登记 OpenID Connect 应用，地址之类的在“Edit”里改。客户端密钥只显示一次；可以重新生成，旧的立刻失效。没有后端的网站也列在这里（“Built in”），它们在配置里设定。
 - **Networks**：可信网络登录成谁。
 - **Activity**：一年内发生的事，按日期排列。
 - **Account**：自己的账户，和其他人看到的一样。登出也在这里。
@@ -66,6 +66,51 @@ auth people                        # 列出所有人
 - **back-channel logout**：服务把 `logout_token`（一个 JWT，带 `sub` 和 `sid`）POST 到应用登记的地址，应用验证签名后结束对应的会话。地址必须是公网的 `https://`，服务不向内网地址发请求。
 - **本地开发**：登记为本机应用（native）时，跳转地址可以用 `http://localhost/…` 或 `http://127.0.0.1/…`，端口任意。
 
+## 没有后端的网站
+
+只有静态文件的网站也能有登录和私密内容：下面这些地址由这个服务代它回答。nymphilia.com 和 wiki.nymphilia.com 就是这样，不用登记应用。
+
+| 网站上的地址                         | 作用                                                                               |
+| ------------------------------------ | ---------------------------------------------------------------------------------- |
+| `GET /api/auth/login?next=/…/`       | 去登录，再回到 `next`；它只能是本站的路径                                          |
+| `POST /api/auth/logout`              | 登出，回答 `{"redirect": "…"}`，页面再跳过去；这个浏览器在所有地方都退出           |
+| `GET /api/me`                        | `{"user": null}`，或者 `{"user": {"id": …, "name": …, "groups": […], "admin": …}}` |
+| `GET /api/private/document?path=/…/` | 一篇私密文章，原样来自网站的私有目录                                               |
+| `GET /api/private/files/<名字>`      | 私密文章的图片和附件                                                               |
+
+- **登录之后**，网站得到自己的 Cookie，它始终跟着那台设备：设备被移除、此人被停用、在别处登出，网站上也立刻失效。
+- **在可信网络里**不用登录，直接就能看。
+- **谁能看什么**写在私有目录的 `manifest.json` 里：等级从低到高排列，每个等级就是同名的分组，属于某一级的人能看这一级和更低的，管理员能看全部。没登录回答 401，等级不够回答 403。目录的格式见博客的[接口约定](https://github.com/Alicia24012867/Alicia24012867.github.io/blob/main/docs/api/README.md#私有目录)。每次请求都重新读，所以网站发布新版不用重启这里。
+
+再加一个网站，要改两处：
+
+1. `deploy/compose.yml`：在 `AUTH_SITES` 里写上 `<网址>=<私有目录>`，并把目录只读地挂进容器。
+2. 网站的 Caddy 配置：把这些地址交给这个服务。用到的片段在 `deploy/auth.caddy` 里，所以 `Caddyfile` 要先引入它：
+
+   ```caddy
+   @auth path /api/auth/* /api/me /api/private/*
+   handle @auth {
+   	import auth_service
+   }
+   ```
+
+网站后来有了自己的后端，后端也不用管登录。在转给它之前引入 `auth_reader`，请求里就写着读者是谁：
+
+```caddy
+handle /api/* {
+	import auth_reader
+	reverse_proxy blog-api:8080
+}
+```
+
+| 请求头            | 内容                                                       |
+| ----------------- | ---------------------------------------------------------- |
+| `X-Reader-Id`     | 不会变的 id，和 ID 令牌里的 `sub` 一样；没登录就没有这个头 |
+| `X-Reader-Name`   | 名字，UTF-8 的百分号编码                                   |
+| `X-Reader-Groups` | 分组，用逗号隔开；一个分组也没有时，没有这个头             |
+
+访客自己写的这几个头会先被删掉。后端相信它们，所以只能让 Caddy 连到它。
+
 ## 安全
 
 - 数据库里没有能直接用的秘密：设备、链接、令牌和客户端密钥只存 SHA-256，密码存 Argon2id（64 MiB，3 遍）。
@@ -73,7 +118,8 @@ auth people                        # 列出所有人
 - 同一个账户连错 5 次要等 15 分钟；以前登录成功过的浏览器单独计数，陌生人乱试不会把本人锁在外面。同一个地址 15 分钟内最多试 20 次密码。
 - 改通行密钥、密码或邮箱之前，要在 15 分钟内出示过通行密钥或密码。没有人能删掉自己唯一的登录方式。改密码会让其他设备都退出。
 - 管理员改这些之前只能出示通行密钥：否则知道密码的人可以先给自己加一把，再进管理页。一把都没有的管理员，比如刚被加进 admin 分组、只有密码的人，要用一次性链接创建第一把。
-- 每一页都带严格的 CSP，没有内联的脚本和样式，禁止被嵌入；别的网站发来的表单一律拒绝；只回应自己的域名。
+- 每一页都带严格的 CSP，没有内联的脚本和样式，禁止被嵌入；别的网站发来的表单一律拒绝；只回应自己的域名，和它代为回答的网站。
+- 在网站上登录时，授权码只能用一次，只在开始登录的那个浏览器里有效；私密的内容不让浏览器和中途的缓存留给别人。
 - 容器只读、没有特权，镜像里没有 shell。
 
 ## 本地开发
@@ -93,7 +139,7 @@ cargo fmt && cargo clippy --all-targets
 cargo build --all-targets && npm ci --prefix e2e && npm --prefix e2e test
 ```
 
-博客后端的接口测试用的登录服务也在这里：`cargo run --example contract_issuer`，由博客仓库启动。
+`cargo run --example contract_issuer` 在本机替博客回答，带着几位已经登录的读者。博客仓库用它核对两边的[接口约定](https://github.com/Alicia24012867/Alicia24012867.github.io/blob/main/docs/api/README.md)。
 
 | 环境变量              | 默认值                   | 作用                                                    |
 | --------------------- | ------------------------ | ------------------------------------------------------- |
@@ -102,6 +148,7 @@ cargo build --all-targets && npm ci --prefix e2e && npm --prefix e2e test
 | `AUTH_HOME`           | `https://nymphilia.com/` | 从这里回到网站的去处                                    |
 | `AUTH_RP_NAME`        | `nymphilia.com`          | 密码管理器里通行密钥旁和各页上显示的名字                |
 | `AUTH_PROXY_KEY_FILE` | 无                       | Caddy 那把钥匙的文件；没有它，可信网络不起作用          |
+| `AUTH_SITES`          | 无                       | 代为回答的网站：`<网址>=<私有目录>`，用空格隔开         |
 | `AUTH_DATA`           | `data`                   | 数据库和密钥所在的文件夹                                |
 | `PORT`                | `3000`                   | 端口                                                    |
 
@@ -141,7 +188,7 @@ DigitalOcean 的 Backups 会把它们一起备份。丢了 `keys.json`，应用�
 `.github/workflows/deploy.yml` 对每次推送 `main` 和每个拉取请求做同样的检查；只改了 Markdown 文件的推送不运行。
 
 1. **test**：格式、clippy、全部测试，再用 Chrome 和认证过的客户端走一遍。
-2. **image**：构建镜像 `nymphilia/auth:<提交号>`，用服务器上同样的 compose 文件和 Caddy 配置预演一次（`deploy/rehearse.sh`）：从可信网络直接进来，从别处进不来，冒充的也进不来。镜像保存为这次运行的附件 `image`，保留 14 天。
+2. **image**：构建镜像 `nymphilia/auth:<提交号>`，用服务器上同样的 compose 文件和 Caddy 配置预演一次（`deploy/rehearse.sh`）：从可信网络直接进来，从别处进不来，冒充的也进不来，在它代为回答的网站上也一样。镜像保存为这次运行的附件 `image`，保留 14 天。
 3. **publish**：只在 `main` 上，而且仓库有 Actions secret `VPS_DEPLOY_KEY` 时，把镜像交给服务器。服务器确认包里只有这一个镜像，载入并启动它，最多等 90 秒，直到健康检查通过；不健康就自动退回上一版。
 
 没有 `VPS_DEPLOY_KEY` 时手动交付，拉取请求里的镜像也可以：
@@ -164,12 +211,13 @@ ssh nyc /srv/site/bin/activate auth <40 位提交号>      # 切回这一个；�
 
 ### 服务器上的文件
 
-| 仓库里                               | 服务器上                              | 作用                                            |
-| ------------------------------------ | ------------------------------------- | ----------------------------------------------- |
-| `deploy/compose.yml`                 | `/srv/auth/compose.yml`               | 容器                                            |
-| `deploy/auth.caddy`                  | `/srv/proxy/conf/auth.caddy`          | HTTPS、HSTS、压缩，辨认可信网络，把请求转给容器 |
-| `deploy/auth-networks.example.caddy` | `/srv/proxy/conf/auth-networks.caddy` | 可信网络的地址；真实的那份只在服务器上          |
-| —                                    | `/srv/proxy/conf/auth-network.key`    | Caddy 出示给服务的钥匙，权限 0400               |
+| 仓库里                               | 服务器上                              | 作用                                                                         |
+| ------------------------------------ | ------------------------------------- | ---------------------------------------------------------------------------- |
+| `deploy/compose.yml`                 | `/srv/auth/compose.yml`               | 容器                                                                         |
+| `deploy/auth.caddy`                  | `/srv/proxy/conf/auth.caddy`          | HTTPS、HSTS、压缩，辨认可信网络，把请求转给容器；其他网站用的片段            |
+| `deploy/auth-networks.example.caddy` | `/srv/proxy/conf/auth-networks.caddy` | 可信网络的地址；真实的那份只在服务器上                                       |
+| —                                    | `/srv/proxy/conf/auth-network.key`    | Caddy 出示给服务的钥匙，权限 0400                                            |
+| —                                    | `/srv/site/private/`                  | 主页和 wiki 的私有目录，随博客发布，只读地挂进容器；公开的网站文件里没有它们 |
 
 页面的安全头由服务自己设置。这些文件改动后不会自动同步，需要手动复制到服务器再生效：
 
@@ -194,10 +242,11 @@ ssh nyc 'cd /srv/proxy/conf && rm -f auth-network.key && umask 377 && openssl ra
 | `src/web/`                                                               | 登录、账户和管理的请求；安全头、跨站检查、来源和 Cookie |
 | `src/pages/`、`public/`                                                  | 页面的样子：HTML、样式和脚本                            |
 | `src/oidc/`                                                              | OpenID Connect：授权、令牌、登出和签名密钥              |
+| `src/sites/`                                                             | 代没有后端的网站回答：登录、登出、读者是谁、私密文章    |
 | `src/people.rs`、`devices.rs`、`links.rs`、`passkeys.rs`、`passwords.rs` | 人和分组、设备、一次性链接、通行密钥、密码              |
 | `src/apps.rs`、`events.rs`、`limits.rs`、`db.rs`、`secrets.rs`           | 登记的应用、记录、次数限制、数据库、哈希和随机数        |
 | `migrations/`                                                            | 数据库的升级步骤                                        |
 | `tests/`、`e2e/`                                                         | 用 Rust 写的测试；用 Chrome 和认证过的客户端做的检查    |
-| `examples/contract_issuer.rs`                                            | 博客后端的接口测试用的登录服务                          |
+| `examples/contract_issuer.rs`                                            | 在本机替博客回答，供它核对接口约定                      |
 
 它原来是[博客仓库](https://github.com/Alicia24012867/Alicia24012867.github.io)里的 `auth/`，2026-12-24 带着历史独立出来，同一天用 Rust 重写。

@@ -204,17 +204,19 @@ impl<S: Send + Sync> FromRequest<S> for Signed {
     }
 }
 
-/// Only paths on this service may follow a sign-in; anything else goes to the account page.
-pub fn local_path(value: Option<&str>) -> &str {
+/// Whether an address stays on the host that leads to it.
+pub fn is_local_path(path: &str) -> bool {
     // Browsers drop tabs and line breaks from addresses, so "/<tab>/evil.example" would become
     // "//evil.example", another site: no control characters at all, and no second slash.
-    let fits = |path: &&str| {
-        path.starts_with('/')
-            && !path.starts_with("//")
-            && !path.starts_with("/\\")
-            && path.bytes().all(|byte| byte.is_ascii_graphic())
-    };
-    value.filter(fits).unwrap_or("/account")
+    path.starts_with('/')
+        && !path.starts_with("//")
+        && !path.starts_with("/\\")
+        && path.bytes().all(|byte| byte.is_ascii_graphic())
+}
+
+/// Only paths on this service may follow a sign-in; anything else goes to the account page.
+pub fn local_path(value: Option<&str>) -> &str {
+    value.filter(|path| is_local_path(path)).unwrap_or("/account")
 }
 
 pub fn escape(text: &str) -> String {

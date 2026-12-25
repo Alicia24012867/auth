@@ -1,13 +1,16 @@
-//! The sign-in service for the blog API's contract tests, which live in the blog's repository
-//! (web/scripts/api/check.mjs) and count on what is said here. It runs on this computer with an
-//! empty database of its own, which is gone when it stops:
+//! This service as the blog meets it, for the blog's own checks that it keeps to what both agreed
+//! on (docs/api/ and web/scripts/api/check.mjs in the blog's repository), which count on what is
+//! said here. It runs on this computer with an empty database of its own, which is gone when it
+//! stops:
 //!
 //!   cargo run --example contract_issuer -- [--port 3999] [--site http://localhost:8080]
+//!     [--documents <folder>]
 //!
-//! The blog is registered as the app `blog`, with the secret `contract-test-secret` and the
-//! addresses of a backend at `--site`. Five readers are already signed in on devices whose cookies
-//! the tests ask for, so a sign-in never stops at a page. For the tests alone:
+//! It listens at `--port` as itself and at `--site` as Caddy lets it answer for the blog, whose
+//! locked documents are in `--documents`. Five readers are already signed in on devices whose
+//! cookies the checks ask for, so a sign-in never stops at a page. For the checks alone:
 //!
+//!   GET  /api/health                     what there is to check at the site
 //!   GET  /contract/readers               each reader's id, name, groups and device cookie
 //!   POST /contract/readers/<role>/off    turns a reader off, as the admin page does
 //!   POST /contract/readers/<role>/on     turns them back on, on a new device
@@ -16,7 +19,7 @@ use std::{
     collections::BTreeMap,
     env, fs,
     net::SocketAddr,
-    path::Path as Folder,
+    path::{Path as Folder, PathBuf},
     process::ExitCode,
     sync::{Arc, Mutex},
 };
@@ -24,8 +27,7 @@ use std::{
 use anyhow::{Context, Result, bail};
 use auth::{
     Auth, Service,
-    apps::{self, App, Settings},
-    config::Config,
+    config::{Config, Site},
     db::{DAY, now},
     devices,
     people::{self, Person},
@@ -39,12 +41,13 @@ use axum::{
 };
 use rusqlite::params;
 use serde_json::{Map, Value, json};
-use tokio::signal::unix::{SignalKind, signal};
+use tokio::{
+    net::TcpListener,
+    signal::unix::{SignalKind, signal},
+};
 use url::Url;
 
-const SECRET: &str = "contract-test-secret";
-
-/// The last one is turned off by the tests, to see the backend hear of it.
+/// The last one is turned off by the checks, to see them out of the blog as well.
 const ROLES: [(&str, &str, &[&str]); 5] = [
     ("admin", "测试管理员", &["admin"]),
     ("family", "测试家人", &["family"]),
@@ -60,7 +63,6 @@ struct Reader {
 
 struct Contract {
     auth: Auth,
-    site: String,
     readers: Mutex<BTreeMap<String, Reader>>,
 }
 
@@ -79,32 +81,33 @@ fn main() -> ExitCode {
 #[tokio::main]
 async fn run(folder: &Folder) -> Result<()> {
     let (mut port, mut site) = (3999, "http://localhost:8080".to_owned());
+    let mut documents = folder.join("no documents");
     let mut words = env::args().skip(1);
     while let Some(word) = words.next() {
         let value = words.next().with_context(|| format!("{word} needs a value"))?;
         match word.as_str() {
             "--port" => port = value.parse().context("--port must be a port")?,
             "--site" => site = value,
+            "--documents" => documents = PathBuf::from(value),
             _ => bail!("unknown option {word}"),
         }
     }
-    let site = Url::parse(&site).context("--site must be an address")?;
-    let site = site.origin().ascii_serialization();
-    let listener = web::listen(port)
-        .await
-        .ok()
-        .with_context(|| format!("端口 {port} 已被占用：先停掉占用它的程序，或者换一个 --port"))?;
+    let address = Url::parse(&site).context("--site must be an address")?;
+    let origin = address.origin().ascii_serialization();
+    let site_port = address.port_or_known_default().context("--site must have a port")?;
+    let itself = listen(port, "--port").await?;
+    let for_site = listen(site_port, "--site").await?;
     let config = Config {
         issuer: format!("http://localhost:{port}"),
-        home: format!("{site}/"),
+        home: format!("{origin}/"),
         rp_id: "localhost".into(),
         rp_name: "nymphilia.com".into(),
         data: folder.to_owned(),
         port,
         proxy_key: None,
+        sites: vec![Site { origin: origin.clone(), documents }],
     };
     let auth = Service::new(config.checked()?)?;
-    register(&auth, &site)?;
     let mut readers = BTreeMap::new();
     for (role, name, groups) in ROLES {
         let groups: Vec<String> = groups.iter().map(|&group| group.into()).collect();
@@ -113,11 +116,12 @@ async fn run(folder: &Folder) -> Result<()> {
         readers.insert(role.to_owned(), Reader { person, cookie });
     }
     println!("测试用登录服务：http://localhost:{port}");
-    println!("  应用 blog，客户端密钥 {SECRET}，跳回 {site}/api/auth/callback");
+    println!("  替网站 {origin} 回答 /api/auth/、/api/me 和 /api/private/");
 
-    let contract = Contract { auth: auth.clone(), site, readers: readers.into() };
-    // The tests' own addresses come first; everything else is the service as it always runs.
+    let contract = Contract { auth: auth.clone(), readers: readers.into() };
+    // The checks' own addresses come first; everything else is the service as it always runs.
     let router = Router::new()
+        .route("/api/health", get(health))
         .route("/contract/readers", get(list))
         .route("/contract/readers/{role}/{way}", post(turn))
         .with_state(Arc::new(contract))
@@ -125,29 +129,21 @@ async fn run(folder: &Folder) -> Result<()> {
     let service = router.into_make_service_with_connect_info::<SocketAddr>();
     let (mut term, mut int) = (signal(SignalKind::terminate())?, signal(SignalKind::interrupt())?);
     tokio::select! {
-        done = axum::serve(listener, service) => done?,
+        done = axum::serve(itself, service.clone()) => done?,
+        done = axum::serve(for_site, service) => done?,
         _ = term.recv() => {}
         _ = int.recv() => {}
     }
     Ok(())
 }
 
-fn register(auth: &Service, site: &str) -> Result<()> {
-    let settings = Settings {
-        name: "The blog, under contract tests".into(),
-        redirect_uris: vec![format!("{site}/api/auth/callback")],
-        post_logout_redirect_uris: vec![format!("{site}/")],
-        backchannel_logout_uri: Some(format!("{site}/api/auth/backchannel-logout")),
-        refresh_tokens: true,
-        native: false,
-        confidential: true,
-    };
-    auth.db.change(|db| {
-        apps::save(db, &App { id: "blog".into(), settings }, false)?;
-        let known = "UPDATE apps SET secret_hash = ? WHERE id = 'blog'";
-        db.execute(known, [secrets::hash(SECRET)])?;
-        Ok(())
-    })
+async fn listen(port: u16, option: &str) -> Result<TcpListener> {
+    let taken = || format!("端口 {port} 已被占用：先停掉占用它的程序，或者换一个 {option}");
+    web::listen(port).await.ok().with_context(taken)
+}
+
+async fn health() -> Json<Value> {
+    Json(json!({ "ok": true, "version": "contract", "features": ["auth", "private"] }))
 }
 
 /// A device that remembers `person`, as a link or a passkey would leave it.
@@ -176,15 +172,17 @@ fn remember(auth: &Service, person: &Person, role: &str) -> Result<String> {
 }
 
 async fn list(State(contract): State<Arc<Contract>>) -> Json<Value> {
+    let config = &contract.auth.config;
+    let site = &config.sites[0];
     let readers = contract.readers.lock().unwrap();
     let readers = readers.iter().map(|(role, Reader { person, cookie })| {
         let (id, name, groups) = (&person.id, &person.name, &person.groups);
         (role.clone(), json!({ "id": id, "name": name, "groups": groups, "cookie": cookie }))
     });
     Json(json!({
-        "issuer": contract.auth.config.issuer,
-        "clientId": "blog",
-        "site": contract.site,
+        "issuer": config.issuer,
+        "clientId": site.host(),
+        "site": site.origin,
         "readers": readers.collect::<Map<_, _>>(),
     }))
 }

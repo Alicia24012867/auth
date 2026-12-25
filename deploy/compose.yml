@@ -18,8 +18,14 @@ services:
       # Caddy shows this key with every request; without it, no one's word for where a request
       # comes from is believed. See auth.caddy.
       AUTH_PROXY_KEY_FILE: /run/auth-network.key
+      # The websites it answers for, each with the folder of its locked documents.
+      AUTH_SITES: >-
+        https://nymphilia.com=/private/current
+        https://wiki.nymphilia.com=/private/current/wiki
     volumes:
       - ./data:/data
+      # Every release of the sites brings its documents here, and `current` leads to the newest.
+      - /srv/site/private:/private:ro
       - /srv/proxy/conf/auth-network.key:/run/auth-network.key:ro
     # Caddy, on the same network, is the only way in.
     networks: [proxy]
