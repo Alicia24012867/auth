@@ -11,8 +11,8 @@ pub struct Config {
     pub issuer: String,
     /// Where the sign-in pages lead back to, and where people go after signing in here.
     pub home: String,
-    /// The domain passkeys belong to: nymphilia.com rather than auth.nymphilia.com, so a passkey
-    /// is saved under the site's own name.
+    /// The domain that the service and its sites belong to: nymphilia.com rather than
+    /// auth.nymphilia.com, so passkeys are saved under the site's own name.
     pub rp_id: String,
     /// The name a password manager shows beside a passkey, and the pages show in their corner.
     pub rp_name: String,
@@ -106,10 +106,9 @@ impl Config {
         if self.rp_id.is_empty() {
             self.rp_id.clone_from(&host);
         }
-        ensure!(
-            host == self.rp_id || host.ends_with(&format!(".{}", self.rp_id)),
-            "AUTH_RP_ID must be {host} or a domain it belongs to"
-        );
+        let domain = self.rp_id.clone();
+        let belongs = |host: &str| host == domain || host.ends_with(&format!(".{domain}"));
+        ensure!(belongs(&host), "AUTH_RP_ID must be {host} or a domain it belongs to");
         ensure!(
             self.proxy_key.as_ref().is_none_or(|key| key.len() >= 32),
             "The key in AUTH_PROXY_KEY_FILE must have at least 32 characters"
@@ -124,10 +123,10 @@ impl Config {
             })?;
             site.origin = url.origin().ascii_serialization();
             ensure!(site.origin != self.issuer, "AUTH_SITES: {} is this service", site.origin);
-            // The ids that administrators give to apps have neither.
+            // They share the mark of someone who signed out.
             ensure!(
-                site.host().contains(['.', ':']),
-                "AUTH_SITES: {} needs a dot in its name, or a port",
+                belongs(url.host_str().unwrap_or_default()),
+                "AUTH_SITES: {} doesn’t belong to {domain} (AUTH_RP_ID)",
                 site.origin
             );
         }
@@ -176,8 +175,7 @@ mod tests {
             "http://example.com=/private",
             "https://example.com/blog=/private",
             "https://auth.example.com=/private",
-            // This could be the id of an app.
-            "https://blog=/private",
+            "https://example.org=/private",
         ] {
             let trouble = checked(wrong).unwrap_err().to_string();
             assert!(trouble.starts_with("AUTH_SITES: "), "{wrong}: {trouble}");

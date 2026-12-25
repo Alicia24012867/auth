@@ -78,6 +78,11 @@ impl Reader {
         Reader { auth, site: site.browser_at(BLOG) }
     }
 
+    /// The same browser on another site.
+    fn on(self, site: &Site, origin: &str) -> Reader {
+        Reader { site: site.browser_at(origin), ..self }
+    }
+
     /// Goes on from host to host, up to a page to look at. The site's own pages come from Caddy.
     async fn follow(&self, mut page: Page) -> Page {
         loop {
@@ -455,9 +460,17 @@ async fn a_trusted_network_reads_without_signing_in() {
     // The name of a network counts only beside the key that Caddy shows.
     assert_eq!(ask(How::Script, &[("x-proxy-key", "a guess")]).await, 401);
 
-    // Whoever signs out stays out, at the service as well, and can come in as someone else.
-    let page = reader.follow(reader.site.send("/api/auth/logout", &[]).await).await;
-    page.goes_to("https://example.com/");
+    // Whoever signs out stays out, on the other site and at the service as well, and can come in
+    // as someone else.
+    let wiki = Reader::new(&site, site.browser()).on(&site, WIKI);
+    wiki.site.network.replace("nyc".into());
+    assert_eq!(wiki.is().await.as_deref(), Some("Alicia"));
+    let page = reader.site.send("/api/auth/logout", &[]).await;
+    let shared = page.cookies.iter().find(|line| line.contains("; Domain=example.com"));
+    let (name, value) = shared.unwrap().split(';').next().unwrap().split_once('=').unwrap();
+    wiki.site.cookies.borrow_mut().insert(name.into(), value.into());
+    assert_eq!(wiki.is().await, None);
+    reader.follow(page).await.goes_to("https://example.com/");
     assert_eq!(reader.is().await, None);
     let page = reader.sign_in("/").await;
     let page = reader.auth.open(&page.next()).await;
@@ -540,8 +553,7 @@ async fn a_sites_code_is_of_no_use_elsewhere() {
     let answer = reader.auth.call("/token", "", &form).await;
     assert_eq!((answer.status, &answer.json()["error"]), (401, &json!("invalid_client")));
     // The other site asks for a sign-in of its own.
-    let mut wiki = Reader::new(&site, reader.auth);
-    wiki.site = site.browser_at(WIKI);
+    let wiki = reader.on(&site, WIKI);
     wiki.sign_in("/kitchen/").await.goes_to("/kitchen/");
     assert_eq!(wiki.is().await.as_deref(), Some("Mei"));
     site.later(HOUR);

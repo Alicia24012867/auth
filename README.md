@@ -79,7 +79,7 @@ auth people                        # 列出所有人
 | `GET /api/private/files/<名字>`      | 私密文章的图片和附件                                                               |
 
 - **登录之后**，网站得到自己的 Cookie，它始终跟着那台设备：设备被移除、此人被停用、在别处登出，网站上也立刻失效。
-- **在可信网络里**不用登录，直接就能看。
+- **在可信网络里**不用登录，直接就能看；在哪个网站上登出，12 小时内各处都算没登录，直到再次登录。
 - **谁能看什么**写在私有目录的 `manifest.json` 里：等级从低到高排列，每个等级就是同名的分组，属于某一级的人能看这一级和更低的，管理员能看全部。没登录回答 401，等级不够回答 403。目录的格式见博客的[接口约定](https://github.com/Alicia24012867/Alicia24012867.github.io/blob/main/docs/api/README.md#私有目录)。每次请求都重新读，所以网站发布新版不用重启这里。
 
 再加一个网站，要改两处：
@@ -141,18 +141,18 @@ cargo build --all-targets && npm ci --prefix e2e && npm --prefix e2e test
 
 `cargo run --example contract_issuer` 在本机替博客回答，带着几位已经登录的读者。博客仓库用它核对两边的[接口约定](https://github.com/Alicia24012867/Alicia24012867.github.io/blob/main/docs/api/README.md)。
 
-| 环境变量              | 默认值                   | 作用                                                    |
-| --------------------- | ------------------------ | ------------------------------------------------------- |
-| `AUTH_ISSUER`         | `http://localhost:3000`  | 服务自己的地址；服务器上是 `https://auth.nymphilia.com` |
-| `AUTH_RP_ID`          | issuer 的域名            | 通行密钥所属的域名；服务器上是 `nymphilia.com`          |
-| `AUTH_HOME`           | `https://nymphilia.com/` | 从这里回到网站的去处                                    |
-| `AUTH_RP_NAME`        | `nymphilia.com`          | 密码管理器里通行密钥旁和各页上显示的名字                |
-| `AUTH_PROXY_KEY_FILE` | 无                       | Caddy 那把钥匙的文件；没有它，可信网络不起作用          |
-| `AUTH_SITES`          | 无                       | 代为回答的网站：`<网址>=<私有目录>`，用空格隔开         |
-| `AUTH_DATA`           | `data`                   | 数据库和密钥所在的文件夹                                |
-| `PORT`                | `3000`                   | 端口                                                    |
+| 环境变量              | 默认值                   | 作用                                                         |
+| --------------------- | ------------------------ | ------------------------------------------------------------ |
+| `AUTH_ISSUER`         | `http://localhost:3000`  | 服务自己的地址；服务器上是 `https://auth.nymphilia.com`      |
+| `AUTH_RP_ID`          | issuer 的域名            | 服务、通行密钥和各网站所属的域名；服务器上是 `nymphilia.com` |
+| `AUTH_HOME`           | `https://nymphilia.com/` | 从这里回到网站的去处                                         |
+| `AUTH_RP_NAME`        | `nymphilia.com`          | 密码管理器里通行密钥旁和各页上显示的名字                     |
+| `AUTH_PROXY_KEY_FILE` | 无                       | Caddy 那把钥匙的文件；没有它，可信网络不起作用               |
+| `AUTH_SITES`          | 无                       | 代为回答的网站：`<网址>=<私有目录>`，用空格隔开              |
+| `AUTH_DATA`           | `data`                   | 数据库和密钥所在的文件夹                                     |
+| `PORT`                | `3000`                   | 端口                                                         |
 
-用 `http://` 地址时，Cookie 不带 Secure 标记和 `__Host-` 前缀，只适合本地开发。
+用 `http://` 地址时，Cookie 不带 Secure 标记，也没有 `__Host-` 之类的前缀，只适合本地开发。
 
 ### 页面的样子
 

@@ -39,13 +39,19 @@ pub struct Visitor {
 /// The cookies this service sets, by their short names.
 pub const DEVICE: &str = "device";
 pub const KNOWN: &str = "known";
+/// The one that all hosts of the domain share: whoever signs out does so everywhere.
 pub const STAYS_OUT: &str = "signed-out";
 pub const SESSION: &str = "session";
 pub const SIGNING_IN: &str = "signing-in";
 
-/// Over https, the prefix makes browsers refuse such a cookie from anyone but this very host.
+/// Over https, the prefix makes browsers refuse such a cookie from anyone but this very host, or
+/// for a shared one, from a page without https.
 pub fn cookie_name(config: &Config, name: &str) -> String {
-    if config.secure() { format!("__Host-{name}") } else { name.into() }
+    match name {
+        _ if !config.secure() => name.into(),
+        STAYS_OUT => format!("__Secure-{name}"),
+        _ => format!("__Host-{name}"),
+    }
 }
 
 fn header<'a>(headers: &'a HeaderMap, name: &str) -> &'a str {
