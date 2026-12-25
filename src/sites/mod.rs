@@ -215,16 +215,20 @@ async fn come_back(
     // Without a code, they would rather not sign in.
     let kept = match sent.get("code") {
         Some(code) => {
+            let verifier = way.verifier(&auth, mark);
             let trade = Trade {
                 app_id: site.host(),
                 code,
                 redirect_uri: &site.url(CALLBACK),
-                verifier: &way.verifier(&auth, mark),
+                verifier: &verifier,
+                by_browser: true,
             };
+            // Always the same for one code, so a browser that comes twice may go by either answer.
+            let token = secrets::seal(&auth.keys.seal, &format!("session\n{verifier}\n{code}"));
             auth.db.change(|db| {
                 let grant = token::redeem(db, &trade)?;
                 let grant = grant.filter(|grant| grant.nonce.as_ref() == Some(&way.nonce));
-                grant.map(|grant| open(db, &grant)).transpose()
+                grant.map(|grant| open(db, &grant, token)).transpose()
             })?
         }
         None => None,
@@ -240,9 +244,9 @@ async fn come_back(
 }
 
 /// Begins a session, in place of the one before in the same browser.
-fn open(db: &Connection, grant: &Grant) -> Result<Keep> {
+fn open(db: &Connection, grant: &Grant, token: String) -> Result<Keep> {
     db.execute("DELETE FROM tokens WHERE sid = ? AND kind = 'site'", [&grant.sid])?;
-    let token = token::random_token(db, "site", grant, YEAR)?;
+    token::save(db, &token, "site", grant, YEAR)?;
     Ok(Keep::lasting(token, grant.until - now()))
 }
 

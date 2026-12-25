@@ -77,14 +77,19 @@ struct Issued {
     refresh: Option<String>,
 }
 
-pub fn random_token(db: &Connection, kind: &str, grant: &Grant, life: i64) -> Result<String> {
+fn random_token(db: &Connection, kind: &str, grant: &Grant, life: i64) -> Result<String> {
     let token = secrets::random(32);
+    save(db, &token, kind, grant, life)?;
+    Ok(token)
+}
+
+pub fn save(db: &Connection, token: &str, kind: &str, grant: &Grant, life: i64) -> Result<()> {
     let time = now();
     db.execute(
         "INSERT INTO tokens (hash, kind, sid, scope, issued_at, expires_at)
          VALUES (?, ?, ?, ?, ?, ?)",
         params![
-            secrets::hash(&token),
+            secrets::hash(token),
             kind,
             grant.sid,
             grant.scope,
@@ -92,7 +97,7 @@ pub fn random_token(db: &Connection, kind: &str, grant: &Grant, life: i64) -> Re
             grant.until.min(time + life)
         ],
     )?;
-    Ok(token)
+    Ok(())
 }
 
 /// Ends all that a sign-in gave an application. Someone other than it may hold a part.
@@ -124,6 +129,9 @@ pub struct Trade<'a> {
     pub code: &'a str,
     pub redirect_uri: &'a str,
     pub verifier: &'a str,
+    /// The browser comes with it itself, on one of the sites. It may come twice, both at once: a
+    /// service worker makes some browsers open an address so. A server comes once.
+    pub by_browser: bool,
 }
 
 /// What a code stands for, once: it is used up, whether or not the rest fits.
@@ -156,20 +164,16 @@ pub fn redeem(db: &Connection, trade: &Trade) -> Result<Option<Grant>> {
     if app_id != trade.app_id {
         return Ok(None);
     }
-    if used_at.is_some() {
+    // RFC 7636: 43 to 128 letters.
+    let verifier_fits = (43..=128).contains(&trade.verifier.len())
+        && secrets::same(secrets::encode(secrets::hash(trade.verifier)), asked);
+    if used_at.is_some() && !(trade.by_browser && verifier_fits) {
         // Someone has a code that was used already, so either use may have been a thief's.
         revoke_all(db, &sid)?;
         return Ok(None);
     }
     db.execute("UPDATE codes SET used_at = ? WHERE hash = ?", params![now(), code])?;
-    // RFC 7636: 43 to 128 letters.
-    let verifier_fits = (43..=128).contains(&trade.verifier.len());
-    let challenge = secrets::encode(secrets::hash(trade.verifier));
-    if expires_at <= now()
-        || trade.redirect_uri != redirect_uri
-        || !verifier_fits
-        || !secrets::same(challenge, asked)
-    {
+    if expires_at <= now() || trade.redirect_uri != redirect_uri || !verifier_fits {
         return Ok(None);
     }
     grant(db, &sid, scope, nonce)
@@ -183,6 +187,7 @@ fn by_code(auth: &Service, headers: &HeaderMap, fields: &Fields) -> Result<Json<
         code: get("code"),
         redirect_uri: get("redirect_uri"),
         verifier: get("code_verifier"),
+        by_browser: false,
     };
     let granted = auth.db.change(|db| {
         let Some(grant) = redeem(db, &trade)? else { return Ok(None) };

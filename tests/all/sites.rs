@@ -262,12 +262,20 @@ async fn a_sign_in_ends_in_the_browser_where_it_began() {
     page.goes_to("/blog/lanterns/");
     assert_eq!(yan.is().await, None);
 
-    // It still is good where it began, once.
-    let page = mei.site.open(&back).await;
-    page.goes_to("/blog/lanterns/");
+    // It still is good where it began. A browser with a service worker may come twice, both at
+    // once, and go by either answer.
+    let (one, other) = tokio::join!(mei.site.open(&back), mei.site.open(&back));
+    for page in [&one, &other] {
+        page.goes_to("/blog/lanterns/");
+    }
+    assert_eq!((one.cookies.len(), &one.cookies), (1, &other.cookies));
     assert_eq!(mei.is().await.as_deref(), Some("Mei"));
-    mei.site.open(&back).await.goes_to("/blog/lanterns/");
-    assert_eq!(mei.is().await, None);
+    // After its minute it opens nothing more, and ends nothing.
+    site.sql("UPDATE codes SET expires_at = expires_at - 60", &[]);
+    let late = mei.site.open(&back).await;
+    late.goes_to("/blog/lanterns/");
+    assert!(late.cookies.is_empty());
+    assert_eq!(mei.is().await.as_deref(), Some("Mei"));
 
     // Two pages at once, each with its own.
     let (first, second) = (begin(&mei).await, begin(&mei).await);
