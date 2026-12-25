@@ -5,6 +5,7 @@ use auth::db::MINUTE;
 use crate::site::{PASSWORD, Site};
 
 const AGAIN: &str = "/login?again=1&next=%2Faccount";
+const AGAIN_FOR_THE_PASSWORD: &str = "/login?again=1&next=%2Faccount%2Fpassword";
 
 #[tokio::test]
 async fn changes_ask_who_it_is_after_a_while() {
@@ -13,14 +14,36 @@ async fn changes_ask_who_it_is_after_a_while() {
     site.later(15 * MINUTE);
     let password = [("email", "mei@example.com"), ("password", PASSWORD)];
     browser.make_passkey("/account/passkeys").await.goes_to(AGAIN);
-    browser.send("/account/password", &password).await.goes_to(AGAIN);
+    browser.open("/account/password").await.goes_to(AGAIN_FOR_THE_PASSWORD);
+    browser.send("/account/password", &password).await.goes_to(AGAIN_FOR_THE_PASSWORD);
     browser.submit("/account/password/delete", &[]).await.goes_to(AGAIN);
     browser.submit("/account/passkeys/x/delete", &[]).await.goes_to(AGAIN);
 
-    browser.open(AGAIN).await.says(200, "Is it still you, Mei?");
-    browser.use_passkey("/account").await.goes_to("/account");
+    browser.open(AGAIN_FOR_THE_PASSWORD).await.says(200, "Confirm it’s you, Mei");
+    browser.use_passkey("/account/password").await.goes_to("/account/password");
+    browser.open("/account/password").await.says(200, "<h1>Set a password</h1>");
     browser.send("/account/password", &password).await.goes_to("/account");
     browser.open("/account").await.says(200, "mei@example.com");
+    let page = browser.open("/account/password").await;
+    page.says(200, "<h1>Change your password</h1>").says(200, r#"value="mei@example.com""#);
+}
+
+#[tokio::test]
+async fn the_page_says_what_is_worth_saying() {
+    let site = Site::start().await;
+    let (_, browser) = site.with_password("Mei", &["family"], "mei@example.com").await;
+    // Groups have the names that people gave them.
+    let page = browser.open("/account").await;
+    page.says(200, "<p>mei@example.com\u{a0}· Family</p>").says(200, "Keep two ways");
+    assert!(!page.text.contains("Sign out everywhere"));
+    // Whoever has a passkey and a password needs no advice about them.
+    browser.make_passkey("/account/passkeys").await.goes_to("/account");
+    site.browser().use_password("mei@example.com", PASSWORD).await.goes_to("/account");
+    let page = browser.open("/account").await;
+    page.says(200, "Sign out everywhere else");
+    assert!(!page.text.contains("Keep two ways"));
+    // Only an administrator is led to the other pages.
+    assert!(!page.text.contains("/admin"));
 }
 
 #[tokio::test]

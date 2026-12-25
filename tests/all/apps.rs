@@ -236,7 +236,7 @@ async fn someone_signs_in_on_the_way_to_an_app() {
     let form = page.next();
     assert!(form.starts_with("/login?next=%2Fauth%3F"), "{form}");
     let page = browser.open(&form).await;
-    page.says(200, "Sign in to The blog");
+    page.says(200, "to continue to The blog");
     let next = page.between("name=\"next\" value=\"", "\"").replace("&amp;", "&");
     assert_eq!(next, ask);
     let form = [("email", "mei@example.com"), ("password", crate::site::PASSWORD), ("next", &next)];
@@ -337,8 +337,8 @@ async fn an_app_can_ask_them_to_show_it_again() {
         let form = browser.open(&(blog.ask() + more)).await.next();
         assert!(form.starts_with("/login?again=1&next=%2Fauth%3F"), "{form}");
         let page = browser.open(&form).await;
-        page.says(200, "Is it still you, Mei?")
-            .says(200, "The blog asks you to show it once more.");
+        page.says(200, "Confirm it’s you, Mei")
+            .says(200, "The blog asks you to sign in once more.");
         let next = page.between("data-next=\"", "\"").replace("&amp;", "&");
         // Going on without it, or with a time of one's own making, leads back to the question.
         assert!(browser.open(&next).await.next().starts_with("/login?again=1"));
@@ -357,9 +357,10 @@ async fn someone_can_go_back_without_signing_in() {
     let blog = Program::new(&site, register(&site, "blog", true));
     let form = browser.open(&blog.ask()).await.next();
     let page = browser.open(&form).await;
-    let cancel = page.between("class=\"leave\"><a href=\"", "\"").replace("&amp;", "&");
+    page.says(200, "Back to The blog</a>");
+    let cancel = page.between("<a href=\"https://blog.example.com", "\"").replace("&amp;", "&");
     let (place, query) = cancel.split_once('?').unwrap();
-    assert_eq!(place, "https://blog.example.com/callback");
+    assert_eq!(place, "/callback");
     assert!(query.contains("error=access_denied") && query.contains("state="), "{query}");
 }
 
@@ -636,7 +637,7 @@ async fn apps_hear_of_every_sign_out() {
 
     let sid = session().await;
     browser.keys.swap(&admin.keys);
-    admin.submit("/admin/apps/blog/delete", &[]).await.goes_to("/admin");
+    admin.submit("/admin/apps/blog/delete", &[]).await.goes_to("/admin/apps");
     assert_eq!(blog.hears().await, sid);
     assert!(blog.heard_nothing().await);
 }
@@ -654,7 +655,7 @@ async fn an_app_leads_someone_here_to_sign_out() {
     let fields = [("id_token_hint", hint), ("post_logout_redirect_uri", back), ("state", "s 1")];
     let query = form_urlencoded::Serializer::new(String::new()).extend_pairs(fields).finish();
     let page = browser.open(&format!("/session/end?{query}")).await;
-    page.says(200, "Sign out of everything?").says(200, "You’re signed out of The blog already.");
+    page.says(200, "Sign out everywhere?").says(200, "You’re signed out of The blog already.");
     assert!(browser.is().await.is_some());
 
     // Of this app alone,

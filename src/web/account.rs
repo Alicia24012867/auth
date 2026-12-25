@@ -11,7 +11,7 @@ use axum::{
 
 use super::{
     enter,
-    http::{Answer, Failure, Fields, Form, Signed, go, local_path},
+    http::{Answer, Failure, Fields, Form, Signed, escape, go, local_path},
     signin::{ask, busy, refused, signed_in, spend},
     visitor::Visitor,
 };
@@ -30,7 +30,7 @@ pub fn routes() -> Router<Auth> {
         .route("/account/passkeys/options", post(passkey_options))
         .route("/account/passkeys/verify", post(add_passkey))
         .route("/account/passkeys/{id}/delete", post(remove_passkey))
-        .route("/account/password", post(set_password))
+        .route("/account/password", get(password).post(set_password))
         .route("/account/password/delete", post(remove_password))
         .route("/account/devices/delete", post(sign_out_others))
         .route("/account/devices/{id}/delete", post(sign_out_device))
@@ -47,26 +47,30 @@ async fn account(State(auth): State<Auth>, visitor: Visitor) -> Answer {
             here,
             &passkeys::of(db, id)?,
             &devices::of(db, id)?,
-            &events::list(db, Some(id), None, 8)?,
+            &events::list(db, Some(id), None, 5)?,
+            &people::groups(db)?,
         ))
     })?;
     let answer = page.show(&auth.config).into_response();
     Ok(entered.with(answer))
 }
 
-const SHOW_AGAIN: &str = "/login?again=1&next=%2Faccount";
+/// To show once more who they are, and then on to `next`.
+fn show_again(next: &str) -> Failure {
+    Failure::Go(format!("/login?again=1&next={}", escape(next)))
+}
 
 /// Someone who showed who they are a moment ago. Anyone else shows it again first.
-fn proven(auth: &Service, visitor: &Visitor) -> Result<SignedIn, Failure> {
-    let here = signed_in(auth, visitor, "/account")?;
-    if here.device.is_fresh() { Ok(here) } else { Err(Failure::Go(SHOW_AGAIN.into())) }
+fn proven(auth: &Service, visitor: &Visitor, next: &str) -> Result<SignedIn, Failure> {
+    let here = signed_in(auth, visitor, next)?;
+    if here.device.is_fresh() { Ok(here) } else { Err(show_again(next)) }
 }
 
 /// Someone who showed who they are at all: the network alone changes nothing.
 fn known(auth: &Service, visitor: &Visitor) -> Result<SignedIn, Failure> {
     let here = signed_in(auth, visitor, "/account")?;
     if here.device.proof == Proof::Network {
-        return Err(Failure::Go(SHOW_AGAIN.into()));
+        return Err(show_again("/account"));
     }
     Ok(here)
 }
@@ -104,7 +108,7 @@ pub async fn save_password(
 ) -> Result<(), Failure> {
     let email = form.text("email").unwrap_or_default();
     if !people::is_email(email) {
-        return Err(Failure::bad("That doesn’t look like an email address."));
+        return Err(Failure::Field("email", "That doesn’t look like an email address.".into()));
     }
     let password = form.get("password").unwrap_or_default();
     if let Some(weakness) = passwords::weakness(password, &[&person.name, email]) {
@@ -113,7 +117,7 @@ pub async fn save_password(
     let hash = auth.passwords.hash(password.to_owned()).await.map_err(busy)?;
     let endings = auth.db.attempt(|db| {
         if people::by_email(db, email)?.is_some_and(|other| other.id != person.id) {
-            return Err(Failure::bad("Someone else here uses that email already."));
+            return Err(Failure::Field("email", "Someone else here uses that email.".into()));
         }
         if let Some(link) = link {
             spend(db, link)?;
@@ -132,12 +136,12 @@ pub async fn save_password(
 }
 
 async fn passkey_options(State(auth): State<Auth>, visitor: Visitor) -> Answer {
-    let here = proven(&auth, &visitor)?;
+    let here = proven(&auth, &visitor, "/account")?;
     Ok(ask(auth.db.with(|db| auth.passkeys.start_registration(db, &here.person))?))
 }
 
 async fn add_passkey(State(auth): State<Auth>, visitor: Visitor, signed: Signed) -> Answer {
-    let here = proven(&auth, &visitor)?;
+    let here = proven(&auth, &visitor, "/account")?;
     let next = go(local_path(signed.next.as_deref()));
     save_passkey(&auth, &visitor, &here.person, signed, None)?;
     Ok(next)
@@ -156,7 +160,7 @@ async fn remove_passkey(
     visitor: Visitor,
     Path(id): Path<String>,
 ) -> Answer {
-    let SignedIn { person, .. } = proven(&auth, &visitor)?;
+    let SignedIn { person, .. } = proven(&auth, &visitor, "/account")?;
     // A password doesn't open the admin pages.
     if person.passkeys == 1 && (person.is_admin() || !person.has_password()) {
         return Err(last_way("this passkey"));
@@ -172,14 +176,21 @@ async fn remove_passkey(
     Ok(go("/account"))
 }
 
+const PASSWORD: &str = "/account/password";
+
+async fn password(State(auth): State<Auth>, visitor: Visitor) -> Answer {
+    let here = proven(&auth, &visitor, PASSWORD)?;
+    Ok(pages::account::password(&here.person).show(&auth.config).into_response())
+}
+
 async fn set_password(State(auth): State<Auth>, visitor: Visitor, Form(form): Form) -> Answer {
-    let here = proven(&auth, &visitor)?;
+    let here = proven(&auth, &visitor, PASSWORD)?;
     save_password(&auth, &visitor, &here.person, &form, None).await?;
-    Ok(go(local_path(form.get("next"))))
+    Ok(go("/account"))
 }
 
 async fn remove_password(State(auth): State<Auth>, visitor: Visitor) -> Answer {
-    let SignedIn { person, .. } = proven(&auth, &visitor)?;
+    let SignedIn { person, .. } = proven(&auth, &visitor, "/account")?;
     if person.passkeys == 0 {
         return Err(last_way("your password"));
     }

@@ -6,7 +6,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{
     Service,
-    db::{self, DAY, HOUR, MINUTE, YEAR, now},
+    db::{self, HOUR, MINUTE, YEAR, now},
     oidc::logout::{self, Ending},
     people::{self, Person},
     secrets,
@@ -259,12 +259,6 @@ pub fn of(db: &Connection, person_id: &str) -> Result<Vec<Device>> {
 
 pub fn find(db: &Connection, id: &str) -> Result<Option<Device>> {
     Ok(db.query_row(&format!("{DEVICES} WHERE id = ?"), [id], device).optional()?)
-}
-
-/// How many devices were here in the last 30 days.
-pub fn count(db: &Connection) -> Result<i64> {
-    let sql = "SELECT count(*) FROM devices WHERE expires_at > ?1 AND seen_at > ?1 - ?2";
-    Ok(db.query_row(sql, [now(), 30 * DAY], |row| row.get(0))?)
 }
 
 /// A short name for a browser, such as “WeChat on iPhone”, from what it says about itself.

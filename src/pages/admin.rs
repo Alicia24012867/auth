@@ -1,11 +1,17 @@
-//! The admin pages: everything at a glance on the first, and a page for each person and app.
+//! The admin pages: people and their groups, apps, trusted networks and what happened, with a page
+//! for each person and each app.
 
-use maud::{Html, html};
+use maud::{Html, ToHtml, html};
+use url::Url;
 
 use super::{
-    Page, Place,
-    account::{came_by, device_icon, passkey_line, small_button},
-    ago, avatar, icons, moment, panel,
+    Page, Tab,
+    account::{device_row, passkey_row, password_row},
+    history, icons,
+    parts::{
+        DOT, Title, ago, avatar, does, does_now, field, leads, moment, part, row, sure_button,
+        title,
+    },
 };
 use crate::{
     apps::App,
@@ -19,376 +25,153 @@ use crate::{
     when,
 };
 
-/// For how many days a letter may work.
+/// For how many days a link may work.
 pub const LINK_DAYS: [i64; 3] = [1, 7, 30];
 
-fn page(title: &str, body: Html) -> Page {
-    Page { title: title.into(), place: Place::Admin, body }
+const PEOPLE: (&str, &str) = ("/admin", "People");
+const APPS: (&str, &str) = ("/admin/apps", "Apps");
+
+fn page(tab: Tab, title: &Title, body: impl ToHtml) -> Page {
+    Page::inside(tab, true, title, body)
 }
 
-fn back(href: &str, label: &str) -> Html {
-    html! { a.back href=(href) { (icons::BACK) (label) } }
-}
-
-/// The title of a page in the sky, with a line below it.
-fn title(back: Html, title: &str, line: Html) -> Html {
-    html! {
-        div.title { div { (back) h1 { (title) } p { (line) } } }
-    }
-}
-
-fn count(number: i64, one: &str, many: &str) -> String {
+fn count(number: usize, one: &str, many: &str) -> String {
     format!("{number} {}", if number == 1 { one } else { many })
 }
 
-pub struct Overview<'a> {
-    pub admin: &'a Person,
-    /// Whom the trusted networks sign in.
-    pub network: Option<&'a Person>,
-    pub visitor: &'a Visitor,
-    pub people: &'a [Person],
-    pub links: &'a [Link],
-    pub groups: &'a [Group],
-    pub apps: &'a [App],
-    pub devices: i64,
-    pub events: &'a [Event],
+/// The button of a form.
+fn send(label: &str) -> Html {
+    html! { div.actions { button.filled type="submit" { (label) } } }
 }
 
-pub fn overview(all: &Overview) -> Page {
-    let people = html! {
-        ul.items.linked {
+pub struct Everyone<'a> {
+    pub admin: &'a Person,
+    pub people: &'a [Person],
+    /// The links that nobody has used yet.
+    pub links: &'a [Link],
+    pub groups: &'a [Group],
+}
+
+pub fn people(all: &Everyone) -> Page {
+    let everyone = html! {
+        ul.rows {
             @for person in all.people {
-                li.off[person.disabled_at.is_some()] {
-                    (avatar(person))
-                    div {
-                        strong {
-                            a href={ "/admin/people/" (person.id) } { (person.name) }
-                            @if person.id == all.admin.id { em.chip.chip-here { "you" } }
-                            @if person.disabled_at.is_some() { em.chip { "off" } }
-                        }
-                        span {
-                            @match person.seen_at {
-                                Some(at) => { "Seen " (ago(at)) }
-                                None => { "Never here yet" }
-                            }
-                        }
-                    }
-                    (chips(&person.groups))
-                    (ways(person))
-                }
-            }
-        }
-    };
-    let letters = html! {
-        @if all.links.is_empty() {
-            p.empty-note { "No letters are under way." }
-        } @else {
-            ul.items { @for link in all.links { (letter_line(link, true)) } }
-        }
-    };
-    let networks = html! {
-        p {
-            @match all.network {
-                Some(person) => {
-                    "Whoever comes from a trusted network is signed in as "
-                    a href={ "/admin/people/" (person.id) } { (person.name) } "."
-                }
-                None => { "Trusted networks sign no one in." }
-            }
-        }
-        (whereabouts(all.visitor))
-    };
-    let apps = html! {
-        @if all.apps.is_empty() {
-            p.empty-note { "No doors yet: register the first app that signs people in here." }
-        } @else {
-            ul.items.linked {
-                @for app in all.apps {
-                    li {
-                        span.badge { (icons::DOOR) }
-                        div {
-                            strong { a href={ "/admin/apps/" (app.id) } { (app.settings.name) } }
-                            span { (app.id) }
-                        }
-                    }
-                }
+                @let name = html! {
+                    (leads(&format!("/admin/people/{}", person.id), &person.name))
+                    @if person.id == all.admin.id { " " small { "(you)" } }
+                };
+                (row(name).icon(avatar(&person.name)).about(state(person, all.links, all.groups)))
             }
         }
     };
     let groups = html! {
-        ul.items {
+        ul.rows {
             @for group in all.groups {
-                li {
-                    div {
-                        strong { (group.label) }
-                        span { (group.name) " · " (count(group.members, "person", "people")) }
-                    }
-                    @if group.name != "admin" {
-                        (small_button(&format!("/admin/groups/{}/delete", group.name), "Delete"))
-                    }
-                }
+                @let about = html! {
+                    (count(group.members as usize, "person", "people")) (DOT) code { (group.name) }
+                };
+                @let delete = format!("/admin/groups/{}/delete", group.name);
+                (row(&group.label).about(about).end(html! {
+                    @if group.name != "admin" { (sure_button("text", &delete, "Delete")) }
+                }))
             }
-        }
-        details.more {
-            summary { (icons::PLUS) "Add a group" }
-            form.fields method="post" action="/admin/groups" {
-                label.field {
-                    span { "Title" }
-                    input name="label" required maxlength="40" placeholder="Neighbours" autocomplete="off";
-                }
-                label.field {
-                    span { "Name, as apps see it" }
-                    input name="name" required pattern="[a-z][a-z0-9\\-]{0,31}"
-                        placeholder="neighbours" autocomplete="off" autocapitalize="none";
-                }
-                button.button.button-primary type="submit" { "Add" }
-            }
+            (row(does("/admin/groups/new", "Add a group")))
         }
     };
-    let add = |href: &str, label: &str| {
-        html! { a.button.button-ghost.button-small href=(href) { (icons::PLUS) (label) } }
-    };
-    let more =
-        |href: &str, label: &str| html! { a.more-link href=(href) { (label) (icons::NEXT) } };
-    let line = html! {
-        (count(all.people.len() as i64, "person", "people")) " · "
-        (count(all.devices, "device", "devices")) " this month · "
-        (count(all.apps.len() as i64, "app", "apps"))
-    };
-    let body = html! {
-        (title(html! {}, "Admin", line))
-        div.board {
-            div.column.wide {
-                (panel("", "People", add("/admin/people/new", "Invite someone"), people))
-                (panel("", "Apps", add("/admin/apps/new", "Register an app"), apps))
-                (panel("", "Lately", more("/admin/activity", "All of it"), history(all.events, true)))
-            }
-            div.column {
-                (panel("", "Letters", html! {}, letters))
-                (panel("", "Networks", more("/admin/networks", "Change"), networks))
-                section.panel #groups { div.panel-head { h2 { "Groups" } } (groups) }
-            }
-        }
-    };
-    page("Admin", body)
+    let title =
+        title("People").action(html! { a.filled href="/admin/people/new" { "Invite someone" } });
+    let about = "Apps see their short names, and decide what each may open.";
+    page(Tab::People, &title, html! { (everyone) div #groups { (part("Groups", about, groups)) } })
 }
 
-fn chips(groups: &[String]) -> Html {
+/// How it stands with someone, and which groups they are in.
+fn state(person: &Person, links: &[Link], groups: &[Group]) -> Html {
+    let link = links.iter().find(|link| link.person_id == person.id);
+    let labels = labels(&person.groups, groups);
     html! {
-        span.chips { @for group in groups { em class=(if group == "admin" { "chip chip-admin" } else { "chip" }) { (group) } } }
-    }
-}
-
-/// How someone can sign in, in small drawings.
-fn ways(person: &Person) -> Html {
-    let passkeys = count(person.passkeys, "passkey", "passkeys");
-    html! {
-        span.ways-in {
-            span.missing[person.passkeys == 0] title=(passkeys) { (icons::KEY) }
-            @let password = if person.has_password() { "a password" } else { "no password" };
-            span.missing[!person.has_password()] title=(password) { (icons::LOCK) }
-        }
-    }
-}
-
-fn letter_line(link: &Link, named: bool) -> Html {
-    html! {
-        li {
-            span.badge { (icons::MAIL) }
-            div {
-                strong {
-                    @if named { a href={ "/admin/people/" (link.person_id) } { "For " (link.person_name) } }
-                    @else { "A letter" }
-                }
-                span { "Opens for " (moment(link.expires_at, &when::left(link.expires_at))) " more" }
-            }
-            (small_button(&format!("/admin/links/{}/delete", link.id), "Withdraw"))
-        }
-    }
-}
-
-/// Where the present request comes from, as the service sees it.
-fn whereabouts(visitor: &Visitor) -> Html {
-    let ip = visitor.ip.map_or_else(|| "an unknown address".into(), |ip| ip.to_string());
-    html! {
-        p.whereabouts.trusted[visitor.network.is_some()] {
-            (icons::CLOUD)
-            span {
-                "You come from " code { (ip) } ", "
-                @match &visitor.network {
-                    Some(name) => { "in the trusted network " strong { (name) } "." }
-                    None => { "which is no trusted network." }
-                }
-            }
-        }
-    }
-}
-
-pub fn networks(
-    visitor: &Visitor,
-    people: &[Person],
-    chosen: Option<&str>,
-    events: &[Event],
-) -> Page {
-    let choice = html! {
-        form.fields method="post" action="/admin/networks" {
-            label.field {
-                span { "Sign in whoever comes from a trusted network as" }
-                select name="person" {
-                    option value="" selected[chosen.is_none()] { "No one: ask everyone for a key" }
-                    @for person in people.iter().filter(|person| person.disabled_at.is_none()) {
-                        option value=(person.id) selected[chosen == Some(person.id.as_str())] { (person.name) }
-                    }
-                }
-            }
-            button.button.button-primary type="submit" { "Save" }
-        }
-        ul.rules {
-            li { (icons::CHECK) "Apps let them in at once, without a page in between." }
-            li { (icons::CHECK) "It lasts 12 hours at most, and only while they are on that network." }
-            li { (icons::CHECK) "It opens no admin page, and changes no passkey, password or email." }
-        }
-        p.warning {
-            (icons::WARNING)
-            span {
-                "Everyone on these networks counts as that person: also whoever shares the VPN, and
-                every program on those servers."
-            }
-        }
-    };
-    let list = html! {
-        (whereabouts(visitor))
-        p.note {
-            "Which addresses are trusted is written in Caddy’s settings, in "
-            code { "auth-networks.caddy" } ", where only the server’s owner can change it. Add a line there for each new address
-            or range."
-        }
-    };
-    let body = html! {
-        (title(back("/admin", "Admin"), "Networks", html! { "Addresses that need no key" }))
-        div.board {
-            (panel("half", "Who comes in", html! {}, choice))
-            div.column.half {
-                (panel("", "Trusted addresses", html! {}, list))
-                (panel("", "Came in lately", html! {}, history(events, true)))
-            }
-        }
-    };
-    page("Networks", body)
-}
-
-pub fn activity(person: Option<&Person>, events: &[Event], more: Option<i64>) -> Page {
-    let whose = person.map(|person| format!("&person={}", person.id)).unwrap_or_default();
-    let (href, label) = match person {
-        Some(person) => (format!("/admin/people/{}", person.id), person.name.as_str()),
-        None => ("/admin".into(), "Admin"),
-    };
-    let list = html! {
-        (history(events, person.is_none()))
-        @if let Some(before) = more {
-            div.actions {
-                a.button.button-ghost href={ "/admin/activity?before=" (before) (whose) } { "Earlier" }
-            }
-        }
-    };
-    let body = html! {
-        (title(back(&href, label), "Activity", html! { "What happened in the last year" }))
-        div.board { section.panel { (list) } }
-    };
-    page("Activity", body)
-}
-
-/// What happened, one line each. With `named`, each line says to whom.
-pub fn history(events: &[Event], named: bool) -> Html {
-    html! {
-        @if events.is_empty() {
-            p.empty-note { "Nothing yet." }
+        @if let Some(off) = person.disabled_at {
+            "Turned off " (ago(off))
         } @else {
-            ul.history {
-                @for event in events {
-                    @let (icon, words) = said(event);
-                    li.alarm[event.kind == "locked"] {
-                        span.badge { (icon) }
-                        div {
-                            p {
-                                @if named && event.person_id.is_some() {
-                                    @match &event.person {
-                                        Some(name) => a href={ "/admin/people/" (event.person_id.as_deref().unwrap_or_default()) } { (name) },
-                                        None => "Someone since deleted",
-                                    }
-                                    " " (words)
-                                } @else {
-                                    (capital(&words))
-                                }
-                            }
-                            span {
-                                (ago(event.at))
-                                @if let Some(device) = &event.device { " · " (device) }
-                                @if let Some(ip) = &event.ip { " · " (ip) }
-                                @if let Some(actor) = &event.actor { " · by " (actor) }
-                            }
-                        }
-                    }
-                }
+            @match (person.seen_at, link) {
+                (Some(at), _) => { "Seen " (ago(at)) }
+                (None, None) => { "Never here" }
+                (None, Some(_)) => { "Invited" }
+            }
+            @if person.seen_at.is_some() && !person.has_key() { (DOT) "no passkey or password yet" }
+            @if let Some(link) = link {
+                @if person.seen_at.is_some() { (DOT) "a link" }
+                ", " (left(link)) " left"
             }
         }
+        @if !labels.is_empty() { (DOT) (labels) }
     }
 }
 
-fn capital(words: &str) -> String {
-    let mut letters = words.chars();
-    letters.next().map_or(String::new(), |first| first.to_uppercase().chain(letters).collect())
+/// For how long a link still works.
+fn left(link: &Link) -> Html {
+    moment(link.expires_at, &when::left(link.expires_at))
 }
 
-/// An event in words that follow someone's name.
-fn said(event: &Event) -> (Html, String) {
-    let detail = event.detail.as_deref();
-    let what = detail.unwrap_or("something");
-    let (icon, words) = match event.kind.as_str() {
-        "app" => return (icons::DOOR, format!("went on to {what}")),
-        "passkey" => (icons::KEY, "signed in with a passkey"),
-        "password" => (icons::LOCK, "signed in with a password"),
-        "network" => return (icons::CLOUD, format!("came in from the network {what}")),
-        "invite" | "link" => (icons::MAIL, "signed in with a letter"),
-        "setup" => (icons::KEY, "made a passkey with a letter"),
-        "passkey-added" => (icons::KEY, "added a passkey"),
-        "passkey-removed" => (icons::KEY, "lost a passkey"),
-        "password-set" => (icons::LOCK, "set an email and a password"),
-        "password-removed" => (icons::LOCK, "lost their password"),
-        "locked" => (icons::WARNING, "had five wrong passwords in a row, so tries are paused"),
-        "sign-out" => (icons::LEAVE, "signed out"),
-        "device-removed" => return (icons::LEAVE, format!("was signed out on {what}")),
-        "link-created" => (icons::MAIL, "was written a letter"),
-        "link-withdrawn" => (icons::MAIL, "had a letter withdrawn"),
-        "turned-off" => (icons::SWITCH, "was turned off"),
-        "turned-on" => (icons::SWITCH, "was turned on"),
-        "changed" => (icons::PERSON, "was changed"),
-        "person-added" => (icons::PERSON, "was added"),
-        "person-deleted" => return (icons::PERSON, format!("{what} was deleted")),
-        "group-added" => return (icons::PERSON, format!("the group {what} was added")),
-        "group-deleted" => return (icons::PERSON, format!("the group {what} was deleted")),
-        "app-added" => return (icons::DOOR, format!("the app {what} was registered")),
-        "app-changed" => return (icons::DOOR, format!("the app {what} was changed")),
-        "app-secret" => return (icons::DOOR, format!("the app {what} got a new secret")),
-        "app-deleted" => return (icons::DOOR, format!("the app {what} was deleted")),
-        "network-set" if event.person_id.is_some() => {
-            (icons::CLOUD, "was chosen for the trusted networks")
-        }
-        "network-set" => (icons::CLOUD, "the trusted networks were turned off"),
-        other => return (icons::CLOCK, other.to_owned()),
+pub fn labels(names: &[String], groups: &[Group]) -> String {
+    let of = |name: &String| groups.iter().find(|group| group.name == *name);
+    names.iter().filter_map(of).map(|group| group.label.as_str()).collect::<Vec<_>>().join(", ")
+}
+
+pub fn new_group() -> Page {
+    let label = html! {
+        input name="label" required maxlength="40" placeholder=" " autocomplete="off" autofocus;
     };
-    (icon, words.into())
+    let name = html! {
+        input name="name" required pattern="[a-z][a-z0-9\\-]{0,31}" placeholder="neighbours"
+            autocomplete="off" autocapitalize="none" spellcheck="false";
+    };
+    let form = html! {
+        form.card method="post" action="/admin/groups" {
+            (field("Title", label, ""))
+            (field("Short name", name, "Only a-z, 0-9 and -"))
+            (send("Add"))
+        }
+    };
+    let title = title("Add a group")
+        .under(PEOPLE)
+        .line("Apps see the short name, and decide what the group may open.");
+    page(Tab::People, &title, form)
+}
+
+pub fn new_person(groups: &[Group]) -> Page {
+    let name = html! {
+        input name="name" required maxlength="60" placeholder=" " autocomplete="off" autofocus;
+    };
+    let days = html! {
+        select name="days" {
+            @for days in LINK_DAYS {
+                option value=(days) selected[days == 7] { (count(days as usize, "day", "days")) }
+            }
+        }
+    };
+    let form = html! {
+        form.card method="post" action="/admin/people" {
+            (field("Name", name, ""))
+            (group_boxes(groups, &["friends".into()], false))
+            (field("The link works for", days, "One day at most for an administrator"))
+            (send("Create the link"))
+        }
+    };
+    let title = title("Invite someone")
+        .under(PEOPLE)
+        .line("You get a link to send them. With it they choose how they’ll sign in.");
+    page(Tab::People, &title, form)
 }
 
 fn group_boxes(groups: &[Group], chosen: &[String], locked: bool) -> Html {
     html! {
-        fieldset.choices-of {
+        fieldset {
             legend { "Groups" }
             @for group in groups {
-                @let fixed = locked && group.name == "admin";
-                label.check.pill {
+                label.check {
                     input type="checkbox" name="groups" value=(group.name)
-                        checked[chosen.contains(&group.name)] disabled[fixed];
+                        checked[chosen.contains(&group.name)]
+                        disabled[locked && group.name == "admin"];
                     span { (group.label) }
                 }
             }
@@ -396,82 +179,25 @@ fn group_boxes(groups: &[Group], chosen: &[String], locked: bool) -> Html {
     }
 }
 
-/// How long a letter works. One for an administrator does for a day.
-fn days(admin: bool) -> Html {
-    html! {
-        @if admin {
-            p.note { "It works for a day, since it opens every door." }
-        } @else {
-            label.field {
-                span { "It works for" }
-                select name="days" {
-                    @for days in LINK_DAYS {
-                        option value=(days) selected[days == 7] { (count(days, "day", "days")) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-pub fn new_person(groups: &[Group]) -> Page {
-    let form = html! {
-        form.fields method="post" action="/admin/people" {
-            label.field {
-                span { "Name" }
-                input name="name" required maxlength="60" autocomplete="off" autofocus;
-            }
-            (group_boxes(groups, &["friends".into()], false))
-            (days(false))
-            button.button.button-primary type="submit" { (icons::MAIL) "Write the letter" }
-        }
-    };
-    let how = html! {
-        ol.steps {
-            li { "You get a link: their letter. Send it to them yourself, such as by WeChat." }
-            li { "They open it and choose how to sign in: a passkey, an email and a password, or both." }
-            li { "From then on they sign in by themselves. The letter is used up." }
-        }
-        p.note { "A letter for an administrator works for a day at most." }
-    };
-    let body = html! {
-        (title(back("/admin", "Admin"), "Invite someone", html! { "Everyone comes in by a letter" }))
-        div.board {
-            (panel("half", "Who is it?", html! {}, form))
-            (panel("half", "What happens next", html! {}, how))
-        }
-    };
-    page("Invite someone", body)
-}
-
 /// A value to copy, which is shown only this once.
-fn copy_field(value: &str, label: &str) -> Html {
+fn to_copy(name: &str, value: &str, hint: &str) -> Html {
     html! {
-        div.copy-field {
-            input readonly value=(value) aria-label=(label);
-            button.button.button-primary type="button" data-copy { "Copy" }
+        form.card {
+            (field(name, html! { input readonly value=(value); }, hint))
+            div.actions { button.filled type="button" data-copy { "Copy" } }
         }
     }
 }
 
+/// A new link to sign in with.
 pub fn link(person: &Person, url: &str, expires_at: i64) -> Page {
-    let panel = html! {
-        section.panel.once {
-            (copy_field(url, "Link"))
-            p {
-                "Send it to " (person.name) " yourself, such as by WeChat. It works once, until "
-                (when::time(expires_at)) "."
-            }
-            p.note { "The link isn’t shown again. If it gets lost, withdraw it and write a new one." }
-        }
-    };
     let href = format!("/admin/people/{}", person.id);
-    let line = html! { "Whoever opens it comes in as " (person.name) };
-    let body = html! {
-        (title(back(&href, &person.name), &format!("A letter for {}", person.name), line))
-        div.board { (panel) }
-    };
-    page("A letter", body)
+    let name = &person.name;
+    let title = title(format!("A link for {name}"))
+        .under((&href, name))
+        .line(format!("Whoever opens it first signs in as {name}, so send it to no one else."));
+    let hint = format!("Works once, until {}. It isn’t shown again.", when::time(expires_at));
+    page(Tab::People, &title, to_copy("Link", url, &hint))
 }
 
 pub struct About<'a> {
@@ -486,236 +212,307 @@ pub struct About<'a> {
 }
 
 pub fn person(about: &About) -> Page {
-    let About { person, .. } = about;
+    let About { person, itself, .. } = *about;
     let at = format!("/admin/people/{}", person.id);
-    let off = person.disabled_at;
-    let profile = html! {
-        form.fields method="post" action=(at) {
-            label.field {
-                span { "Name" }
-                input name="name" required maxlength="60" value=(person.name) autocomplete="off";
-            }
-            label.field {
-                span { "Email" }
-                input name="email" type="email" maxlength="120" autocomplete="off"
-                    value=(person.email.as_deref().unwrap_or_default());
+    let off = person.disabled_at.is_some();
+    let needs_one = !person.has_key() && about.links.is_empty();
+    let signs_in = html! {
+        ul.rows {
+            @for passkey in about.passkeys {
+                (passkey_row(passkey, &format!("/admin/passkeys/{}/delete", passkey.id)))
             }
             @if person.has_password() {
-                p.note { "They sign in with this email. Without it, their password is gone too." }
+                (password_row(html! { "Password" }, person)
+                    .end(sure_button("text", &format!("{at}/password/delete"), "Remove")))
             }
-            (group_boxes(about.groups, &person.groups, about.itself))
-            button.button.button-primary type="submit" { "Save" }
-        }
-    };
-    let signs_in = html! {
-        ul.items {
-            @for passkey in about.passkeys {
-                (passkey_line(passkey, &format!("/admin/passkeys/{}/delete", passkey.id)))
+            @for link in about.links {
+                @let withdraw = format!("/admin/links/{}/delete", link.id);
+                (row("A link")
+                    .icon(icons::LINK)
+                    .about(html! { "Works once, " (left(link)) " left" })
+                    .end(sure_button("text", &withdraw, "Withdraw")))
             }
-            @if let Some(set) = person.password_at.filter(|_| person.has_password()) {
-                li {
-                    span.badge { (icons::LOCK) }
-                    div { strong { "Password" } span { "Set " (ago(set)) } }
-                    (small_button(&format!("{at}/password/delete"), "Remove"))
-                }
-            }
-            @if !person.has_key() {
-                li.empty {
-                    span.badge { (icons::KEY) }
-                    div {
-                        strong { "No passkey and no password" }
-                        span { "They need a letter to come in again." }
-                    }
-                }
-            }
-            @for link in about.links { (letter_line(link, false)) }
-        }
-        @if off.is_none() {
-            form.fields.row method="post" action={ (at) "/link" } {
-                (days(person.is_admin()))
-                button.button.button-ghost type="submit" { (icons::MAIL) "Write a letter" }
+            @if !off {
+                (row(does_now(&format!("{at}/link"), "Create a link"))
+                    .icon(icons::ADD)
+                    .about(if needs_one { "They need one to sign in" } else { "" }))
+            } @else if needs_one {
+                (row("").about("No passkey and no password"))
             }
         }
     };
-    let devices = html! {
-        @if about.devices.is_empty() {
-            p.empty-note { "Signed in nowhere." }
-        } @else {
-            ul.items {
-                @for device in about.devices {
-                    li {
-                        span.badge { (device_icon(&device.label)) }
-                        div {
-                            strong { (device.label) }
-                            span {
-                                "Seen " (ago(device.seen_at)) " · " (came_by(device.proof))
-                                " · until " (when::date(device.expires_at))
-                                @if let Some(ip) = &device.ip { " · " (ip) }
-                            }
-                        }
-                        (small_button(&format!("/admin/devices/{}/delete", device.id), "Sign out"))
-                    }
-                }
+    let everywhere = if itself { "Sign out everywhere but here" } else { "Sign out everywhere" };
+    let signed_in = html! {
+        ul.rows {
+            @for device in about.devices {
+                @let sign_out = format!("/admin/devices/{}/delete", device.id);
+                (device_row(device, device.ip.as_deref())
+                    .end(sure_button("text", &sign_out, "Sign out")))
             }
             @if about.devices.len() > 1 {
-                div.actions {
-                    form method="post" action={ (at) "/devices/delete" } {
-                        button.button.button-ghost type="submit" data-sure {
-                            "Sign out everywhere" @if about.itself { " but here" }
-                        }
-                    }
-                }
+                (row(sure_button("whole act", &format!("{at}/devices/delete"), everywhere))
+                    .icon(icons::SIGN_OUT))
             }
         }
     };
     let access = html! {
-        @if off.is_some() {
-            p { "Turned on again, " (person.name) " can sign in as before. Letters have to be written anew." }
-        } @else {
-            p { "Turning " (person.name) " off signs them out everywhere at once, and every app hears of it. Nothing is lost." }
-        }
-        div.actions {
-            @if off.is_some() {
-                form method="post" action={ (at) "/on" } { button.button.button-primary type="submit" { "Turn on" } }
+        ul.rows {
+            @if off {
+                (row(does_now(&format!("{at}/on"), "Turn on"))
+                    .about("They can sign in again as before."))
             } @else {
-                form method="post" action={ (at) "/off" } { button.button.button-ghost type="submit" data-sure { "Turn off" } }
+                (row(sure_button("whole act", &format!("{at}/off"), "Turn off"))
+                    .about("Signs them out everywhere at once. Nothing is lost."))
             }
-            form method="post" action={ (at) "/delete" } { button.button.button-danger type="submit" data-sure { "Delete for good" } }
+            (row(sure_button("whole act danger", &format!("{at}/delete"), "Delete for good"))
+                .about("There is no way back."))
         }
     };
-    let more = html! { a.more-link href={ "/admin/activity?person=" (person.id) } { "All of it" (icons::NEXT) } };
+    // The list below has the links, and the email of whoever signs in with it.
+    let links = if person.seen_at.is_some() { &[] } else { about.links };
+    let line = html! {
+        (state(person, links, about.groups))
+        @if let Some(email) = person.email.as_ref().filter(|_| !person.has_password()) {
+            (DOT) (email)
+        }
+    };
+    let all = row(does(&format!("/admin/activity?person={}", person.id), "All activity"));
+    let title = title(&person.name)
+        .under(PEOPLE)
+        .person()
+        .line(line)
+        .action(html! { a.tonal href={ (at) "/edit" } { "Edit" } });
     let body = html! {
-        div.title {
-            (avatar(person))
-            div {
-                (back("/admin", "Admin"))
-                h1 { (person.name) }
-                p {
-                    @if let Some(off) = off { "Off since " (when::date(off)) }
-                    @else if let Some(seen) = person.seen_at { "Seen " (ago(seen)) " · here since " (when::date(person.created_at)) }
-                    @else { "Never here yet · added " (ago(person.created_at)) }
-                }
-            }
-        }
-        div.board {
-            div.column.half {
-                (panel("", "Who", html! {}, profile))
-                @if !about.itself { (panel("", "Access", html! {}, access)) }
-            }
-            div.column.half {
-                (panel("", "How they sign in", html! {}, signs_in))
-                (panel("", "Where they’re signed in", html! {}, devices))
-                (panel("", "Lately", more, history(about.events, false)))
-            }
-        }
+        (part("How they sign in", "", signs_in))
+        @if !about.devices.is_empty() { (part("Their devices", "", signed_in)) }
+        (part("Recent activity", "", history::lately(about.events, false, all)))
+        @if !itself { (part("Access", "", access)) }
     };
-    page(&person.name, body)
+    page(Tab::People, &title, body)
 }
 
-pub fn app_form(config: &Config, app: Option<&App>) -> Page {
+pub fn edit_person(person: &Person, itself: bool, groups: &[Group]) -> Page {
+    let at = format!("/admin/people/{}", person.id);
+    let name = html! {
+        input name="name" required maxlength="60" value=(person.name) placeholder=" "
+            autocomplete="off";
+    };
+    let email = html! {
+        input name="email" type="email" maxlength="120" placeholder=" " autocomplete="off"
+            value=(person.email.as_deref().unwrap_or_default());
+    };
+    let hint = if person.has_password() {
+        "They sign in with it. Without it, their password is gone too."
+    } else {
+        ""
+    };
+    let form = html! {
+        form.card method="post" action=(at) {
+            (field("Name", name, ""))
+            (field("Email", email, hint))
+            (group_boxes(groups, &person.groups, itself))
+            (send("Save"))
+        }
+    };
+    let title = title(format!("Edit {}", person.name))
+        .under((&at, &person.name))
+        .line("Apps see the name, the email and the groups.");
+    page(Tab::People, &title, form)
+}
+
+pub fn apps(config: &Config, apps: &[App]) -> Page {
+    let all = html! {
+        ul.rows {
+            @for app in apps {
+                (row(leads(&format!("/admin/apps/{}", app.id), &app.settings.name)).about(host(app)))
+            }
+            @if apps.is_empty() {
+                (row("None yet")
+                    .about("Once an app is here, people sign in to it with their account."))
+            }
+        }
+    };
+    let title = title("Apps").action(html! { a.filled href="/admin/apps/new" { "Add an app" } });
+    page(Tab::Apps, &title, html! { (all) (connecting(config, None, "")) })
+}
+
+/// Where an app lives.
+fn host(app: &App) -> String {
+    let address = app.settings.redirect_uris.first().and_then(|uri| Url::parse(uri).ok());
+    let host = address.as_ref().and_then(|address| address.host_str());
+    host.map_or_else(|| app.id.clone(), str::to_owned)
+}
+
+/// What to write into the settings of an app.
+fn connecting(config: &Config, id: Option<&str>, secret: impl ToHtml) -> Html {
+    let fact = |name: &str, value: &str| row(name).about(html! { code { (value) } });
+    let facts = html! {
+        ul.rows {
+            @if let Some(id) = id { (fact("Client ID", id)) }
+            (secret)
+            (fact("Issuer", &config.issuer))
+            (fact("Scopes", "openid profile email groups"))
+            (row("Sign-in").about("Authorization code, with PKCE (S256)"))
+        }
+    };
+    let title = if id.is_some() { "Connecting the app" } else { "Connecting an app" };
+    part(title, "This goes into the app’s own settings. It finds the rest by itself.", facts)
+}
+
+pub fn app(config: &Config, app: &App) -> Page {
+    let at = format!("/admin/apps/{}", app.id);
+    let secret = html! {
+        @if app.settings.confidential {
+            (row("Client secret")
+                .about("A new one replaces it at once, and the app needs it to go on.")
+                .end(sure_button("text", &format!("{at}/secret"), "Make a new one")))
+        }
+    };
+    let delete = sure_button("whole act danger", &format!("{at}/delete"), "Delete the app");
+    let access = html! {
+        ul.rows { (row(delete).about("No one can sign in to it any more.")) }
+    };
+    let title = title(&app.settings.name)
+        .under(APPS)
+        .line(host(app))
+        .action(html! { a.tonal href={ (at) "/edit" } { "Edit" } });
+    let body = html! {
+        (connecting(config, Some(&app.id), secret))
+        (part("Access", "", access))
+    };
+    page(Tab::Apps, &title, body)
+}
+
+/// Where an app is added, or changed.
+pub fn edit_app(app: Option<&App>) -> Page {
     let settings = app.map(|app| app.settings.clone()).unwrap_or_default();
     let new = app.is_none();
-    let id = app.map(|app| app.id.as_str()).unwrap_or_default();
-    let at = if new { "/admin/apps".into() } else { format!("/admin/apps/{id}") };
+    let at = app.map_or_else(|| "/admin/apps".into(), |app| format!("/admin/apps/{}", app.id));
+    let name = html! {
+        input name="name" required maxlength="60" value=(settings.name) placeholder=" "
+            autocomplete="off" autofocus[new];
+    };
+    let client = html! {
+        input name="id" required pattern="[a-z][a-z0-9\\-]{1,31}" placeholder="blog"
+            autocomplete="off" autocapitalize="none" spellcheck="false";
+    };
+    let redirects = html! {
+        textarea name="redirect_uris" rows="2" required spellcheck="false"
+            placeholder="https://…/auth/callback" { (settings.redirect_uris.join("\n")) }
+    };
+    let after = html! {
+        textarea name="post_logout_redirect_uris" rows="2" spellcheck="false" placeholder=" " {
+            (settings.post_logout_redirect_uris.join("\n"))
+        }
+    };
+    let back_channel = html! {
+        input name="backchannel_logout_uri" type="url" spellcheck="false" placeholder=" "
+            value=(settings.backchannel_logout_uri.as_deref().unwrap_or_default());
+    };
+    let boxes = [
+        ("confidential", new || settings.confidential, "A server, which can keep a secret"),
+        ("refresh", new || settings.refresh_tokens, "Stays signed in with refresh tokens"),
+        ("native", settings.native, "Runs on someone’s own computer, at localhost"),
+    ];
     let form = html! {
-        form.fields method="post" action=(at) {
-            label.field {
-                span { "Name, as people see it" }
-                input name="name" required maxlength="60" value=(settings.name)
-                    placeholder=(config.rp_name) autocomplete="off";
-            }
-            @if new {
-                label.field {
-                    span { "Client id, as the app knows it" }
-                    input name="id" required pattern="[a-z][a-z0-9\\-]{1,31}" placeholder="blog"
-                        autocomplete="off" autocapitalize="none" spellcheck="false";
-                }
-            }
-            label.field {
-                span { "Where people go back to, one address a line" }
-                textarea name="redirect_uris" rows="2" required spellcheck="false"
-                    placeholder="https://…/auth/callback" { (settings.redirect_uris.join("\n")) }
-            }
-            label.field {
-                span { "Where they go after signing out, one address a line" }
-                textarea name="post_logout_redirect_uris" rows="2" spellcheck="false" { (settings.post_logout_redirect_uris.join("\n")) }
-            }
-            label.field {
-                span { "Where the app hears of sign-outs" }
-                input name="backchannel_logout_uri" type="url" spellcheck="false"
-                    value=(settings.backchannel_logout_uri.as_deref().unwrap_or_default());
-            }
-            fieldset.choices-of.lines {
+        form.card method="post" action=(at) {
+            (field("Name", name, "As people see it when they sign in"))
+            @if new { (field("Client ID", client, "Only a-z, 0-9 and -")) }
+            (field("Redirect URIs", redirects, "Where people go back to, one address a line"))
+            (field("Post-logout redirect URIs", after, "Where they go after signing out"))
+            (field("Back-channel logout URI", back_channel, "Where the app hears of sign-outs"))
+            fieldset {
                 legend { "What it is" }
-                label.check {
-                    input type="checkbox" name="confidential" checked[new || settings.confidential];
-                    span { "A server, which can keep a secret" }
-                }
-                label.check {
-                    input type="checkbox" name="refresh" checked[new || settings.refresh_tokens];
-                    span { "Stays signed in with refresh tokens" }
-                }
-                label.check {
-                    input type="checkbox" name="native" checked[settings.native];
-                    span { "Runs on someone’s own computer, at localhost" }
+                @for (name, on, label) in boxes {
+                    label.check { input type="checkbox" name=(name) checked[on]; span { (label) } }
                 }
             }
-            button.button.button-primary type="submit" { @if new { "Register" } @else { "Save" } }
+            (send(if new { "Add" } else { "Save" }))
         }
     };
-    let facts = html! {
-        dl.facts {
-            @if !new { dt { "Client id" } dd { code { (id) } } }
-            dt { "Issuer" } dd { code { (config.issuer) } }
-            dt { "Scopes" } dd { code { "openid profile email groups" } }
-            dt { "Sign-in" } dd { "Authorization code, with PKCE (S256)" }
-        }
-        p.note { "The app finds the rest by itself, at the issuer’s " code { "/.well-known/openid-configuration" } "." }
+    let title = match app {
+        Some(app) => title(format!("Edit {}", app.settings.name)).under((&at, &app.settings.name)),
+        None => title("Add an app").under(APPS),
     };
-    let change = html! {
-        @if settings.confidential {
-            p { "A new secret replaces the old one at once, and the app needs it to go on." }
-        }
-        div.actions {
-            @if settings.confidential {
-                form method="post" action={ (at) "/secret" } { button.button.button-ghost type="submit" data-sure { "New client secret" } }
-            }
-            form method="post" action={ (at) "/delete" } { button.button.button-danger type="submit" data-sure { "Delete the app" } }
-        }
-    };
-    let (name, line) = match app {
-        Some(app) => (app.settings.name.as_str(), "An app that signs people in here"),
-        None => ("Register an app", "Another door for the same key"),
-    };
-    let body = html! {
-        (title(back("/admin", "Admin"), name, html! { (line) }))
-        div.board {
-            (panel("half", "The app", html! {}, form))
-            div.column.half {
-                (panel("", "For its settings", html! {}, facts))
-                @if !new { (panel("", "Secret and removal", html! {}, change)) }
-            }
-        }
-    };
-    page(name, body)
+    let title = title.line("The app’s own documentation says which addresses it needs.");
+    page(Tab::Apps, &title, form)
 }
 
 pub fn secret(config: &Config, app: &App, secret: &str) -> Page {
-    let name = &app.settings.name;
-    let panel = html! {
-        section.panel.once {
-            (copy_field(secret, "Client secret"))
-            dl.facts {
-                dt { "Client id" } dd { code { (app.id) } }
-                dt { "Issuer" } dd { code { (config.issuer) } }
+    let href = format!("/admin/apps/{}", app.id);
+    let title = title("Client secret")
+        .under((&href, &app.settings.name))
+        .line("Put it into the app’s settings now.");
+    let hint = "It isn’t shown again, and only a hash of it is kept here. If it gets lost, make a new one.";
+    let body = html! {
+        (to_copy("Client secret", secret, hint))
+        (connecting(config, Some(&app.id), ""))
+    };
+    page(Tab::Apps, &title, body)
+}
+
+pub fn networks(
+    visitor: &Visitor,
+    people: &[Person],
+    chosen: Option<&str>,
+    events: &[Event],
+) -> Page {
+    let choice = html! {
+        select name="person" {
+            option value="" selected[chosen.is_none()] { "No one: everyone signs in" }
+            @for person in people.iter().filter(|person| person.disabled_at.is_none()) {
+                option value=(person.id) selected[chosen == Some(person.id.as_str())] {
+                    (person.name)
+                }
             }
-            p.note { "The secret isn’t shown again, and only a hash of it is kept here. Put it into the app’s settings now; if it gets lost, make a new one." }
         }
     };
-    let href = format!("/admin/apps/{}", app.id);
-    let body = html! {
-        (title(back(&href, name), "Client secret", html! { "By which " (name) " shows that it is itself" }))
-        div.board { (panel) }
+    let hint = "This goes for everyone who shares the VPN, and for every program on the servers.";
+    let form = html! {
+        form.card method="post" action="/admin/networks" {
+            (field("They come in as", choice, hint))
+            (send("Save"))
+        }
     };
-    page("Client secret", body)
+    let ip = visitor.ip.map_or_else(|| "Unknown".into(), |ip| ip.to_string());
+    let from = match &visitor.network {
+        Some(name) => format!("{ip}, in the trusted network {name}"),
+        None => format!("{ip}, in no trusted network"),
+    };
+    let list = html! { "In " code { "auth-networks.caddy" } " on the server, one address a line" };
+    let addresses = html! {
+        ul.rows {
+            (row("Where you are").about(from))
+            (row("The list").about(list))
+        }
+    };
+    let title = title("Networks").line(
+        "Whoever comes from a trusted network is signed in at once, for 12 hours at most. They see \
+         no admin page, and can’t change how they sign in.",
+    );
+    let body = html! {
+        (form)
+        (part("Trusted addresses", "", addresses))
+        (part("Recent sign-ins", "", history::lately(events, true, "")))
+    };
+    page(Tab::Networks, &title, body)
+}
+
+pub fn activity(person: Option<&Person>, events: &[Event], more: Option<i64>) -> Page {
+    let whose = person.map(|person| format!("&person={}", person.id)).unwrap_or_default();
+    let body = html! {
+        (history::by_day(events, person.is_none()))
+        @if let Some(before) = more {
+            @let earlier = format!("/admin/activity?before={before}{whose}");
+            section { ul.rows { (row(does(&earlier, "Earlier"))) } }
+        }
+    };
+    let (tab, title) = match person {
+        Some(person) => {
+            let href = format!("/admin/people/{}", person.id);
+            (Tab::People, title("Activity").under((&href, &person.name)))
+        }
+        None => (Tab::Activity, title("Activity")),
+    };
+    page(tab, &title, body)
 }

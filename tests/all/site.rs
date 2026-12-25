@@ -114,23 +114,20 @@ impl Site {
         self.auth.db.with(|db| people::find(db, &person.id)).unwrap().unwrap()
     }
 
-    /// The path of a new letter.
-    pub fn letter(&self, person: &Person) -> String {
+    /// The path of a new link.
+    pub fn link(&self, person: &Person) -> String {
         self.auth.db.change(|db| links::create(db, &person.id, 7 * DAY)).unwrap().0
     }
 
-    /// Someone new, in a browser where they made a passkey with a letter.
+    /// Someone new, in a browser where they made a passkey with a link.
     pub async fn with_passkey(&self, name: &str, groups: &[&str]) -> (Person, Browser) {
         let person = self.add(name, groups);
         let browser = self.browser();
-        browser
-            .make_passkey(&format!("{}/passkey", self.letter(&person)))
-            .await
-            .goes_to("/welcome");
+        browser.make_passkey(&format!("{}/passkey", self.link(&person))).await.goes_to("/welcome");
         (self.find(&person), browser)
     }
 
-    /// Someone new, in a browser where they set a password with a letter.
+    /// Someone new, in a browser where they set a password with a link.
     pub async fn with_password(
         &self,
         name: &str,
@@ -140,7 +137,7 @@ impl Site {
         let person = self.add(name, groups);
         let browser = self.browser();
         let form = [("email", email), ("password", PASSWORD)];
-        let done = browser.send(&format!("{}/password", self.letter(&person)), &form).await;
+        let done = browser.send(&format!("{}/password", self.link(&person)), &form).await;
         done.goes_to("/welcome");
         (self.find(&person), browser)
     }

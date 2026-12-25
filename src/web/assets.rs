@@ -17,76 +17,25 @@ struct Asset {
     hash: String,
 }
 
-macro_rules! files {
-    ($($name:literal),* $(,)?) => {
-        [$(($name, include_bytes!(concat!("../../public/", $name)).as_slice())),*]
+macro_rules! file {
+    ($name:literal) => {
+        include_bytes!(concat!("../../public/", $name)).as_slice()
     };
 }
 
 static ASSETS: LazyLock<HashMap<&'static str, Asset>> = LazyLock::new(|| {
-    let mut assets = HashMap::new();
-    let files = files![
-        "auth.js",
-        "beyond-day.avif",
-        "beyond-day.webp",
-        "beyond-night.avif",
-        "beyond-night.webp",
-        "door-day.avif",
-        "door-day.webp",
-        "door-night.avif",
-        "door-night.webp",
-        "favicon.svg",
-        "fonts/noto-sans-ext.woff2",
-        "fonts/noto-sans-quotes.woff2",
-        "fonts/noto-sans.woff2",
-        "fonts/playfair-italic-ext.woff2",
-        "fonts/playfair-italic.woff2",
-        "islands-day.avif",
-        "islands-day.webp",
-        "islands-night.avif",
-        "islands-night.webp",
-        "leaf-day.avif",
-        "leaf-day.webp",
-        "leaf-night.avif",
-        "leaf-night.webp",
-        // Style sheets come last, since they name the files above.
-        "style.css",
+    let files = [
+        ("auth.js", "text/javascript; charset=utf-8", file!("auth.js")),
+        ("favicon.svg", "image/svg+xml", file!("favicon.svg")),
+        ("style.css", "text/css; charset=utf-8", file!("style.css")),
     ];
-    for (name, mut body) in files {
-        let kind = match name.rsplit('.').next() {
-            Some("css") => {
-                body = lasting_urls(&assets, body);
-                "text/css; charset=utf-8"
-            }
-            Some("js") => "text/javascript; charset=utf-8",
-            Some("svg") => "image/svg+xml",
-            Some("avif") => "image/avif",
-            Some("webp") => "image/webp",
-            _ => "font/woff2",
-        };
-        assets.insert(name, Asset { body, kind, hash: hash(body) });
-    }
-    assets
+    files.map(|(name, kind, body)| (name, Asset { body, kind, hash: hash(body) })).into()
 });
 
 fn hash(body: &[u8]) -> String {
     let mut hash = secrets::encode(secrets::hash_of(body));
     hash.truncate(16);
     hash
-}
-
-/// A style sheet whose addresses last, as `lasting` makes them.
-fn lasting_urls(assets: &HashMap<&'static str, Asset>, css: &'static [u8]) -> &'static [u8] {
-    let css = std::str::from_utf8(css).expect("style sheets are text");
-    let mut parts = css.split("url('/static/");
-    let mut out = parts.next().unwrap_or_default().to_owned();
-    for part in parts {
-        let (name, rest) = part.split_once('\'').expect("an address in a style sheet ends");
-        let hash = &assets.get(name).unwrap_or_else(|| panic!("no /static/{name}")).hash;
-        out += &format!("url('/static/{name}?v={hash}'{rest}");
-    }
-    // Once in the life of the program.
-    out.leak().as_bytes()
 }
 
 /// The address of a file, with a hash of what is in it. A browser keeps what it loads from there

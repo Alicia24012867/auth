@@ -1,1996 +1,687 @@
-@font-feature-values 'Noto Sans SC' {
-  @styleset {
-    latin-quotes: 1;
-  }
-}
-
-/* The sign-in pages of every app on the domain. A door stands in the clouds, by day or by night as
-   the system is set; it is shut to whoever isn't signed in, and opens when they are. */
+/* Every page is one column of three things: a title, lists whose lines do something, and a card for a
+   form. White on a light ground, one blue, and at most one filled button: plain and calm, in the
+   manner of Google's account pages. No pictures, no fonts of its own, and nothing that moves. By day
+   or by night, as the system is set. */
 :root {
-  /* Narrow quotes, as English has them: the font's own are as wide as Chinese letters. */
-  font-variant-alternates: styleset(latin-quotes);
-  --font-body:
-    'Noto Sans SC', 'PingFang SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-display: 'Playfair Display', 'STXingkai', 'Xingkai SC', '华文行楷', serif;
-  --font-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
-  --text-xs: 0.75rem;
-  --text-sm: 0.8125rem;
-  --text-base: 0.9375rem;
-  --radius-xl: 20px;
-  --control-height: 44px;
-  --page: #f4f9ff;
-  --ink: #34475f;
-  --heading: #203b58;
-  --muted: #566c83;
-  --blue: #3688d8;
-  --line: #e7eef5;
-  --surface: #fff;
-  --button-bg: #2977c6;
-  --button-hover: #2268af;
-  --button-ink: #fff;
-  --ghost-bg: #ffffffb3;
-  --ghost-hover: #fff;
-  --control-border: #bed5e8;
-  --accent-ink: #486b8c;
-  --shadow-float: 0 14px 40px #1c3d6624, 0 2px 8px #2047750f;
-  --shadow-soft: 0 10px 30px #1c3d660f, 0 1px 3px #20477510;
-  --field: #ffffffd9;
-  --frame: #fff;
-  --glass: #ffffff59;
-  /* Behind a drawing, a row of a list or a word that stands out. */
-  --tint: #edf5fe;
-  --tint-ink: #41719f;
-  --good: #e6f6ee;
-  --good-ink: #2f7a58;
-  --warn: #fff5e0;
-  --warn-ink: #8a6116;
-  --warn-line: #f0d9a4;
-  --far-cloud: #ffffff94;
-  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 7' fill='none' stroke='%23486b8c' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1 1 5 5 5-5'/%3E%3C/svg%3E");
-  /* The painting's own sky, for where the window is wider or taller than it. */
-  --sky-around: linear-gradient(
-    #6fb0fd,
-    #8bbffd 20%,
-    #a8cefd 40%,
-    #c2d8fd 60%,
-    #dfe6fd 75%,
-    #efebfc 88%,
-    #e2e5fc
-  );
-  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2 6.4 2.7 2.8L10 3'/%3E%3C/svg%3E");
-  --sky-top: #58a3fc;
-  --sky-above: linear-gradient(var(--sky-top), #66abfd 68px, transparent 40%);
-  --sky-below: linear-gradient(#e6e7fc 55%, #f7f8ff);
-  --below: #fff;
-  --cloud-top: #fff;
-  --under: var(--page);
-  /* The sky behind the islands, as the painting has it from top to bottom. */
-  --sky-inside-top: #8abffd;
-  --sky-inside: linear-gradient(
-    var(--sky-inside-top),
-    #9fc9fd 20%,
-    #b7d5fd 40%,
-    #cedffd 60%,
-    #e0e5fd 75%,
-    #f0ebfb
-  );
-  --mist-far: #ffffff94;
-  --mist-near: #fff;
-  --on-sky: #1c3a5e;
-  --lit: #fffaee;
-  --lit-last: #fff0ee;
-  --lit-over: normal;
-  --dazzle: 1.12;
-  --spill: #fff0c4;
-  --card: #ffffffdb;
-  --edge: #ffffffe6;
-  --airmail-rose: #f5bdcf;
-  --airmail-blue: #a6cef2;
-  --airmail-paper: #fff;
-  --airmail: repeating-linear-gradient(
-    -45deg,
-    var(--airmail-rose) 0 13px,
-    var(--airmail-paper) 13px 26px,
-    var(--airmail-blue) 26px 39px,
-    var(--airmail-paper) 39px 52px
-  );
-  --letter: linear-gradient(115deg, #edf6ff, #fbfdff 60%, #f3f8ff);
-  --stamp: #fff;
-  --stamp-ink: #3a6a94;
-  --postmark: #3d6fa6;
-  --petal: linear-gradient(130deg, #fbd3e0, #f3a6c0);
-  --flower: radial-gradient(circle, #ffe7b0 17%, #ee93b5 19%, #f5b9cf 70%);
-  --clouds: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 88'%3E%3Cpath d='M0 88H31V82A13 13 0 0 1 45.4 68.9A21 21 0 0 1 75.6 54.2A28 28 0 0 1 116.9 35.6A35 35 0 0 1 181.3 31.3A28 28 0 0 1 223.9 40A26 26 0 0 1 259.6 59.1A18 18 0 0 1 285.9 72.8A11 11 0 0 1 303 82V88H369V81A13 13 0 0 1 387.1 69A21 21 0 0 1 422.7 55.9A25 25 0 0 1 470.7 60.8A17 17 0 0 1 497 74A10 10 0 0 1 513 82V88H552V82A14 14 0 0 1 567.4 67.7A23 23 0 0 1 598.7 50.6A30 30 0 0 1 640 29.5A37 37 0 0 1 709.4 22.1A33 33 0 0 1 761.9 35.3A28 28 0 0 1 802 52.5A21 21 0 0 1 832.5 66A15 15 0 0 1 853 78.3A9 9 0 0 1 869 84V88H920V81A14 14 0 0 1 938.1 66.9A22 22 0 0 1 970.6 49.5A29 29 0 0 1 1026.1 51.7A23 23 0 0 1 1061.7 62.2A17 17 0 0 1 1083.5 66.6A19 19 0 0 1 1119.9 71.8A13 13 0 0 1 1143 80V88H1200V88H0Z'/%3E%3C/svg%3E");
-  --mist: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 88'%3E%3Cfilter id='s' x='-2%25' y='-40%25' width='104%25' height='180%25'%3E%3CfeGaussianBlur stdDeviation='7'/%3E%3C/filter%3E%3Cpath filter='url(%23s)' d='M0 88H31V82A13 13 0 0 1 45.4 68.9A21 21 0 0 1 75.6 54.2A28 28 0 0 1 116.9 35.6A35 35 0 0 1 181.3 31.3A28 28 0 0 1 223.9 40A26 26 0 0 1 259.6 59.1A18 18 0 0 1 285.9 72.8A11 11 0 0 1 303 82V88H369V81A13 13 0 0 1 387.1 69A21 21 0 0 1 422.7 55.9A25 25 0 0 1 470.7 60.8A17 17 0 0 1 497 74A10 10 0 0 1 513 82V88H552V82A14 14 0 0 1 567.4 67.7A23 23 0 0 1 598.7 50.6A30 30 0 0 1 640 29.5A37 37 0 0 1 709.4 22.1A33 33 0 0 1 761.9 35.3A28 28 0 0 1 802 52.5A21 21 0 0 1 832.5 66A15 15 0 0 1 853 78.3A9 9 0 0 1 869 84V88H920V81A14 14 0 0 1 938.1 66.9A22 22 0 0 1 970.6 49.5A29 29 0 0 1 1026.1 51.7A23 23 0 0 1 1061.7 62.2A17 17 0 0 1 1083.5 66.6A19 19 0 0 1 1119.9 71.8A13 13 0 0 1 1143 80V88H1200V88H0Z'/%3E%3C/svg%3E");
-  --flower-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-10.5 -10.5 21 21'%3E%3Cpath id='p' d='M0 0C1.7-.9 4.2-3.7 3.9-6.7 3.6-9 1.8-10.3.75-9.9.35-9.7.12-9.3 0-8.85-.12-9.3-.35-9.7-.75-9.9-1.8-10.3-3.6-9-3.9-6.7-4.2-3.7-1.7-.9 0 0Z'/%3E%3Cuse href='%23p' transform='rotate(72)'/%3E%3Cuse href='%23p' transform='rotate(144)'/%3E%3Cuse href='%23p' transform='rotate(216)'/%3E%3Cuse href='%23p' transform='rotate(288)'/%3E%3C/svg%3E");
-  --danger: #b4443c;
-  --danger-line: #e8bcb8;
+  --ground: #eff4fa;
+  --card: #fff;
+  /* A line of a list on a card. */
+  --tile: #f1f5fb;
+  --ink: #1d2127;
+  --soft: #525b66;
+  --blue: #1c64b4;
+  --blue-over: #17569c;
+  --on-blue: #fff;
+  --tint: #d7e6f8;
+  --tint-over: #c8dcf4;
+  --on-tint: #164a86;
+  /* Under the pointer: on a tint, and on white. */
+  --over: #1c64b412;
+  --over-card: #1c64b40a;
+  --line: #76808c;
+  --bad: #b3261e;
+  --column: 640px;
+  --gutter: 24px;
+  /* A hundredth of the window's height. */
+  --high: 1vh;
   color-scheme: light dark;
-  font-family: var(--font-body);
-  font-size: 100%;
-  line-height: 1.7;
+  font:
+    1rem/1.5 system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    'Helvetica Neue',
+    Arial,
+    sans-serif;
   color: var(--ink);
-  background: var(--page);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
+  background: var(--ground);
   -webkit-font-smoothing: antialiased;
   /* Safari on phones enlarges the text of wide blocks otherwise, some and not others. */
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
-  -webkit-tap-highlight-color: #58a6e52e;
+  -webkit-tap-highlight-color: transparent;
+}
+/* Between the bars of a phone's browser. When a link starts Safari, its svh counts the strip above the
+   page as well, but never its dvh. */
+@supports (height: 1dvh) {
+  :root {
+    --high: min(1svh, 1dvh);
+  }
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --page: #111e33;
-    --ink: #b8cee2;
-    --heading: #dceafa;
-    --muted: #93abc2;
-    --blue: #8ebff0;
-    --line: #2b3e5d;
-    --surface: #1a2b49;
-    --button-bg: #95cafa;
-    --button-hover: #b8ddff;
-    --button-ink: #14233d;
-    --ghost-bg: #1b3155d9;
-    --ghost-hover: #294876;
-    --control-border: #4c6a92;
-    --accent-ink: #bbd3e8;
-    --shadow-float: 0 14px 40px #0000004d, 0 2px 8px #00000033;
-    --shadow-soft: 0 10px 30px #00000038, 0 1px 3px #0000002e;
-    --field: #16264380;
-    --frame: #dfe8f5;
-    --glass: #7f9fe033;
-    --tint: #223a60;
-    --tint-ink: #a9cdf2;
-    --good: #1d4242;
-    --good-ink: #a4e0c4;
-    --warn: #40371f;
-    --warn-ink: #f2d592;
-    --warn-line: #6b5a2c;
-    --far-cloud: #33508666;
-    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 7' fill='none' stroke='%23bbd3e8' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1 1 5 5 5-5'/%3E%3C/svg%3E");
-    --sky-around: linear-gradient(
-      #051a53,
-      #071f62 20%,
-      #172f80 40%,
-      #384ea5 60%,
-      #5e6bc2 72%,
-      #8886d3 82%,
-      #8a8bd4 92%,
-      #7279c9
-    );
-    --sky-top: #010f42;
-    --sky-above: linear-gradient(var(--sky-top), #02154d 68px, transparent 40%);
-    --sky-below: linear-gradient(#6d74c4 50%, #38437f 78%, #232c60);
-    --below: #232c60;
-    --cloud-top: #7480ca;
-    --under: #202e5e;
-    --sky-inside-top: #051c61;
-    --sky-inside: linear-gradient(
-      var(--sky-inside-top),
-      #0c2570 20%,
-      #1a358a 40%,
-      #384fa8 60%,
-      #5b69c2 75%,
-      #7a7fcf
-    );
-    --mist-far: #c3bcf52e;
-    --mist-near: #a7a4e557;
-    --on-sky: #e4eefb;
-    --lit: #ffeda0;
-    --lit-last: #ffa053;
-    --lit-over: screen;
-    --dazzle: 2.1;
-    --spill: #ffa53d;
-    --card: #14224bde;
-    --edge: #5266a066;
-    --airmail-rose: #7d6390;
-    --airmail-blue: #3f709f;
-    --airmail-paper: #172744;
-    --letter: linear-gradient(115deg, #1d355c, #1a2a4a 60%, #203161);
-    --stamp: #dfe9f5;
-    --stamp-ink: #35587f;
-    --postmark: #a9cbee;
-    --petal: linear-gradient(130deg, #d9ccf8, #a994ee);
-    --flower: radial-gradient(circle, #fff6d9 17%, #a487ea 19%, #c9b6f7 70%);
-    --danger: #f0a39b;
-    --danger-line: #7a4646;
+    --ground: #1b1e23;
+    --card: #0f1114;
+    --tile: #1b1f26;
+    --ink: #e2e5ea;
+    --soft: #aab2bd;
+    --blue: #9ccaf7;
+    --blue-over: #b9dafa;
+    --on-blue: #0c2b4d;
+    --tint: #293a50;
+    --tint-over: #334860;
+    --on-tint: #c4defb;
+    --over: #9ccaf717;
+    --over-card: #9ccaf70f;
+    --line: #868e99;
+    --bad: #f2b8b5;
   }
 }
 
 * {
   box-sizing: border-box;
 }
+[hidden] {
+  display: none !important;
+}
 body {
-  position: relative;
-  isolation: isolate;
-  display: flex;
-  flex-direction: column;
-  min-height: 100vh;
-  min-height: 100svh;
-  margin: 0;
   min-width: 320px;
-  background: var(--page);
-}
-.at-door {
-  background: var(--below);
-}
-.at-door body {
-  background: none;
+  margin: 0;
 }
 h1,
 h2,
 p,
 ul,
-ol,
-dl,
-dd,
-fieldset {
-  margin: 0;
-}
-ul,
-ol,
 fieldset {
   padding: 0;
+  margin: 0;
   border: 0;
   list-style: none;
 }
-h1,
-h2 {
+h1 {
+  font-size: 2rem;
+  font-weight: 400;
+  line-height: 2.5rem;
   text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+h2 {
+  font-size: 1rem;
+  font-weight: 500;
 }
 p {
   text-wrap: pretty;
 }
+p:empty:not(.status) {
+  display: none;
+}
 a {
-  color: inherit;
+  font-weight: 500;
+  color: var(--blue);
+  text-decoration: none;
 }
-button,
-input,
-select,
-textarea {
-  font: inherit;
-  color: inherit;
-}
-button {
-  cursor: pointer;
-  border: 0;
-}
-button:disabled {
-  cursor: default;
-  opacity: 0.6;
+code {
+  font:
+    0.875rem/1.25rem ui-monospace,
+    SFMono-Regular,
+    Consolas,
+    'Liberation Mono',
+    monospace;
+  overflow-wrap: anywhere;
 }
 :focus-visible {
   outline: 2px solid var(--blue);
-  outline-offset: 3px;
-}
-::selection {
-  background: #c9e7ff;
-  color: #244968;
-}
-[hidden] {
-  display: none !important;
-}
-code {
-  font-family: var(--font-mono);
-  font-size: 0.9em;
-  overflow-wrap: anywhere;
-}
-.note code {
-  white-space: nowrap;
-}
-
-/* The sky is behind the whole window, or behind the title of a page inside, and rests on two
-   banks of clouds: a far one, and a near one in the colour of the page. */
-.sky {
-  position: absolute;
-  z-index: -1;
-  inset: 0 0 auto;
-  height: 100vh;
-  height: 100svh;
-  min-height: 560px;
-  overflow: hidden;
-  background: var(--sky-above), var(--sky-below);
-}
-.sky::before,
-.sky::after {
-  --wide: 1200px;
-  content: '';
-  position: absolute;
-  inset: auto 0 -1px calc(var(--wide) * -1);
-  height: calc(var(--wide) * 0.0733);
-  background: var(--page);
-  -webkit-mask: var(--clouds) 0 100% / var(--wide) auto repeat-x;
-  mask: var(--clouds) 0 100% / var(--wide) auto repeat-x;
-  animation: passes 170s linear infinite;
-}
-.sky::before {
-  --wide: 1560px;
-  background: var(--far-cloud);
-  animation-duration: 330s;
-  animation-delay: -90s;
-}
-@keyframes passes {
-  to {
-    translate: var(--wide) 0;
-  }
-}
-/* In front of the painting they are mist, as soft as its own clouds, and the sky goes over into
-   what is below it. */
-.at-door .sky::before,
-.at-door .sky::after {
-  bottom: -12px;
-  background: var(--mist-far);
-  -webkit-mask-image: var(--mist);
-  mask-image: var(--mist);
-}
-.at-door .sky::after {
-  background: var(--mist-near);
-}
-.at-door body::after {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  top: calc(max(100vh, 560px) - 110px);
-  top: calc(max(100svh, 560px) - 110px);
-  left: 0;
-  right: 0;
-  height: 110px;
-  background: linear-gradient(transparent, var(--below));
-}
-/* A few petals come down through it. */
-.sky > i,
-.gust i {
-  position: absolute;
-  width: 13px;
-  height: 15px;
-  border-radius: 80% 10% 70% 30%;
-  background: var(--petal);
-}
-.sky > i {
-  top: -30px;
-  left: 18%;
-  opacity: 0.8;
-  animation: falls 17s linear -4s infinite;
-}
-.sky > i:nth-of-type(2) {
-  left: 43%;
-  scale: 0.7;
-  animation-duration: 21s;
-  animation-delay: -13s;
-}
-.sky > i:nth-of-type(3) {
-  left: 66%;
-  scale: 0.85;
-  animation-duration: 15s;
-  animation-delay: -9s;
-}
-.sky > i:nth-of-type(4) {
-  left: 88%;
-  scale: 0.6;
-  animation-duration: 19s;
-  animation-delay: -2s;
-}
-.sky > i:nth-of-type(5) {
-  left: 108%;
-  animation-duration: 23s;
-  animation-delay: -7s;
-}
-@keyframes falls {
-  to {
-    transform: translate(-22vw, calc(100vh + 60px)) rotate(560deg) rotateX(400deg);
-  }
-}
-
-/* The painting is 1672 by 941, and --painting is its width in the window. In a narrow window the
-   door is in the middle, between the name above it and the card. */
-:root {
-  --header: 82px;
-  --painting: max(100vw, 100vh, min(152vw, 124vh));
-  --painting-top: calc(var(--header) - 14px);
-  --painting-left: max(50vw - var(--painting) * 0.6705, 100vw - var(--painting));
-}
-@supports (height: 1svh) {
-  :root {
-    --painting: max(100vw, 100svh, min(152vw, 124svh));
-  }
-}
-.painting {
-  position: absolute;
-  z-index: -1;
-  top: var(--painting-top);
-  left: var(--painting-left);
-  width: var(--painting);
-  height: calc(var(--painting) * 0.5628);
-}
-.painting picture,
-.painting img {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-.painting .door img,
-.spill {
-  -webkit-mask: linear-gradient(transparent, #000 1.6% 84%, transparent);
-  mask: linear-gradient(transparent, #000 1.6% 84%, transparent);
-}
-/* What scripts/door.py cut out of the painting lies over the same place in it. */
-.doorway {
-  position: absolute;
-  top: 13.39%;
-  left: 58.8517%;
-  width: 16.3876%;
-  height: 63.1243%;
-  perspective: calc(var(--painting) * 0.5);
-  perspective-origin: 60% 46%;
-  visibility: hidden;
-}
-.doorway > * {
-  position: absolute;
-  inset: 0;
-}
-/* The leaf turns on its hinges, 13 of the 274 pixels from the left. */
-.leaf {
-  transform-origin: 4.74% 50%;
-}
-/* The light that filled the gap around the leaf gives way to what is beyond, which is too bright to
-   be made out at first. */
-.doorway > b {
-  inset: 0.4% 0.4% 0.6% 4.5%;
-  border-radius: 50% 50% 0 0 / 21.5% 21.5% 0 0;
-  background: var(--lit);
-  mix-blend-mode: var(--lit-over);
-  opacity: 0;
-}
-/* It falls out of the door, on the stone and the flowers more than on the air between them. */
-.spill {
-  position: absolute;
-  top: 0;
-  left: 40%;
-  width: 54%;
-  height: 100%;
-  background: radial-gradient(closest-side, var(--spill) 25%, transparent);
-  mix-blend-mode: overlay;
-  opacity: 0;
-  animation: breathes 6s ease-in-out infinite alternate;
-}
-@keyframes breathes {
-  to {
-    opacity: 0.45;
-  }
-}
-[data-door^='open'] .doorway {
-  visibility: visible;
-}
-[data-door^='open'] .leaf {
-  transform: rotateY(77deg);
-  filter: brightness(0.95);
-}
-[data-door^='open'] .spill {
-  opacity: 0.6;
-  animation: none;
-}
-[data-door='opens'] .leaf {
-  animation: door-opens 1.5s cubic-bezier(0.5, 0, 0.15, 1) 0.3s backwards;
-}
-[data-door='opens'] .doorway > b {
-  animation: light-gives-way 1.9s ease-in 0.3s backwards;
-}
-[data-door='opens'] .beyond {
-  animation: comes-out-of-the-light 2.3s ease-in-out 0.3s backwards;
-}
-[data-door='opens'] .spill {
-  animation: light-falls-out 2.4s ease-out 0.4s backwards;
-}
-@keyframes door-opens {
-  from {
-    transform: rotateY(0);
-    filter: none;
-  }
-}
-@keyframes light-gives-way {
-  from {
-    background: var(--lit);
-    opacity: 1;
-  }
-  55%,
-  to {
-    background: var(--lit-last);
-  }
-  to {
-    opacity: 0;
-  }
-}
-@keyframes comes-out-of-the-light {
-  from {
-    filter: brightness(var(--dazzle));
-  }
-  to {
-    filter: brightness(1);
-  }
-}
-@keyframes light-falls-out {
-  from {
-    opacity: 0;
-  }
-  45% {
-    opacity: 1;
-  }
-}
-[data-door='closes'] .doorway {
-  animation: door-is-there 2s;
-}
-[data-door='closes'] .leaf {
-  animation: door-closes 1.4s cubic-bezier(0.5, 0, 0.35, 1) 0.5s backwards;
-}
-[data-door='closes'] .doorway > b {
-  animation: light-returns 1.2s ease-in 0.5s both;
-}
-@keyframes door-is-there {
-  from,
-  to {
-    visibility: visible;
-  }
-}
-@keyframes door-closes {
-  from {
-    transform: rotateY(77deg);
-    filter: brightness(0.95);
-  }
-}
-@keyframes light-returns {
-  from {
-    background: var(--lit-last);
-  }
-  to {
-    background: var(--lit);
-    opacity: 1;
-  }
-}
-/* The wind of the opening door carries petals out of it. */
-.gust i {
-  --by: 0.1;
-  --down: 0.1;
-  top: 52%;
-  left: 67%;
-  opacity: 0;
-}
-[data-door='opens'] .gust i {
-  animation: is-carried-out 2.6s cubic-bezier(0.2, 0.6, 0.4, 1) 0.75s;
-}
-.gust i:nth-child(1) {
-  --by: -0.27;
-  --down: 0.12;
-}
-.gust i:nth-child(2) {
-  --by: -0.19;
-  --down: -0.1;
-  animation-delay: 0.95s !important;
-}
-.gust i:nth-child(3) {
-  --by: -0.12;
-  --down: 0.2;
-  animation-delay: 1.1s !important;
-}
-.gust i:nth-child(4) {
-  --by: 0.05;
-  --down: 0.24;
-  animation-delay: 0.85s !important;
-}
-.gust i:nth-child(5) {
-  --by: 0.17;
-  --down: 0.1;
-  animation-delay: 1.05s !important;
-}
-.gust i:nth-child(6) {
-  --by: 0.14;
-  --down: -0.14;
-}
-.gust i:nth-child(7) {
-  --by: -0.33;
-  --down: 0.02;
-  animation-delay: 1.2s !important;
-}
-@keyframes is-carried-out {
-  from {
-    opacity: 0;
-    transform: scale(0.3);
-  }
-  25% {
-    opacity: 0.95;
-  }
-  70% {
-    opacity: 0.85;
-  }
-  to {
-    opacity: 0;
-    transform: translate(calc(var(--painting) * var(--by)), calc(var(--painting) * var(--down)))
-      rotate(520deg) rotateX(300deg) scale(1.7);
-  }
-}
-
-/* Behind the door: the islands are at the right of the sky, and at the left the title. The painting
-   fades out towards it, into a sky of the same colours. */
-.inside .sky {
-  height: 350px;
-  min-height: 0;
-  background: var(--sky-inside);
-  -webkit-mask: linear-gradient(#000 calc(100% - 56px), transparent);
-  mask: linear-gradient(#000 calc(100% - 56px), transparent);
-}
-.inside .sky::after {
-  background: linear-gradient(var(--cloud-top), var(--under) 88%);
-}
-.inside body {
-  background: linear-gradient(var(--under) 350px, var(--page) 1000px);
-}
-.islands img {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  display: block;
-  width: 1060px;
-  height: auto;
-  -webkit-mask:
-    linear-gradient(90deg, transparent 4%, #000 34%),
-    linear-gradient(transparent, #000 18%);
-  -webkit-mask-composite: source-in;
-  mask:
-    linear-gradient(90deg, transparent 4%, #000 34%),
-    linear-gradient(transparent, #000 18%);
-  mask-composite: intersect;
-}
-
-.site-header {
-  flex: none;
-  height: var(--header);
-  color: var(--on-sky);
-}
-.header-inner {
-  height: 100%;
-  width: min(1080px, 100% - 64px, 100% - 2 * env(safe-area-inset-left, 0px));
-  margin: auto;
-  display: flex;
-  align-items: center;
-}
-.at-door .header-inner {
-  width: min(1180px, 100% - 96px, 100% - 2 * env(safe-area-inset-left, 0px));
-}
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 27px;
-  letter-spacing: -0.9px;
-  text-decoration: none;
-}
-.brand > span:nth-child(2) {
-  font-family: var(--font-display);
-  font-style: italic;
-}
-.brand-symbol {
-  width: 34px;
-  height: 34px;
-  display: grid;
-  place-items: center;
-}
-.brand-symbol .icon {
-  width: 31px;
-  height: 31px;
-}
-.brand-note {
-  margin-left: 26px;
-  padding-left: 18px;
-  border-left: 1px solid color-mix(in srgb, currentColor 30%, transparent);
-  font-size: var(--text-sm);
-  letter-spacing: 0.8px;
-  white-space: nowrap;
-}
-.ways {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: auto;
-}
-.ways :is(a, button) {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  height: 36px;
-  padding: 0 15px;
-  border-radius: 999px;
-  background: none;
-  font-size: var(--text-sm);
-  font-weight: 500;
-  text-decoration: none;
-  transition: background 0.2s;
-}
-.ways [aria-current] {
-  background: var(--glass);
-}
-@media (hover: hover) {
-  .ways :is(a, button):hover {
-    background: var(--glass);
-  }
+  outline-offset: 2px;
 }
 .icon {
-  flex: none;
-  width: 18px;
-  height: 18px;
-}
-/* Safari on phones continues the page under the clock in the colour of what is fixed to its upper
-   edge, and under its own buttons in that of the page. */
-@supports (-webkit-touch-callout: none) {
-  .edge {
-    position: fixed;
-    z-index: 1;
-    inset: 0 0 auto;
-    height: 6px;
-    background: var(--sky-top);
-  }
-  .inside .edge {
-    background: var(--sky-inside-top);
-  }
-}
-
-/* Before the door: a card under the steps to it, on the clouds. */
-.page {
-  width: min(460px, calc(100% - 32px));
-  margin: 0 auto;
-  padding: calc(var(--painting-top) - var(--header) + var(--painting) * 0.5628 * 0.815) 0 56px;
-}
-.card {
-  position: relative;
-  background: var(--card);
-  border: 1px solid var(--edge);
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-float);
-  -webkit-backdrop-filter: blur(18px) saturate(1.3);
-  backdrop-filter: blur(18px) saturate(1.3);
-  padding: 32px 38px 30px;
-  animation: arrives 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
-}
-.card::after {
-  content: '';
-  position: absolute;
-  top: 28px;
-  right: 34px;
-  width: 26px;
-  height: 26px;
-  margin: 0;
-  background: var(--flower);
-  -webkit-mask: var(--flower-shape) center / contain no-repeat;
-  mask: var(--flower-shape) center / contain no-repeat;
-  animation: opens 1.3s cubic-bezier(0.2, 0.9, 0.3, 1.1) 0.45s backwards;
-}
-@keyframes arrives {
-  from {
-    opacity: 0;
-    translate: 0 22px;
-  }
-}
-@keyframes opens {
-  from {
-    opacity: 0;
-    rotate: -144deg;
-    scale: 0.2;
-  }
-}
-.card > * + * {
-  margin-top: 16px;
-}
-.card > h1 {
-  margin-top: 10px;
-}
-.card > h1 + p {
-  margin-top: 6px;
-}
-.eyebrow {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  color: var(--muted);
-  font-size: var(--text-xs);
-  font-weight: 500;
-  letter-spacing: 2px;
-  text-transform: uppercase;
-}
-.eyebrow > span {
-  height: 5px;
-  width: 5px;
-  border: 1px solid #73a7d1;
-  transform: rotate(45deg);
-}
-h1 {
-  color: var(--heading);
-  font-family: var(--font-display);
-  font-size: 32px;
-  font-style: italic;
-  font-weight: 400;
-  letter-spacing: 0.6px;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-h2 {
-  color: var(--heading);
-  font-family: var(--font-display);
-  font-size: 1.3125rem;
-  font-style: italic;
-  font-weight: 400;
-  letter-spacing: 0.4px;
-}
-p {
-  font-size: var(--text-base);
-}
-.note,
-.status,
-.empty-note {
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-.status:empty {
-  display: none;
-}
-.status {
-  color: var(--accent-ink);
-}
-.status.bad {
-  color: var(--danger);
-}
-
-/* A way to sign in, with a line for how it goes. */
-.way > * + * {
-  margin-top: 10px;
-}
-.or {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-.or::before,
-.or::after {
-  content: '';
-  flex: 1;
-  border-top: 1px dashed var(--control-border);
-}
-.fields {
-  display: grid;
-  gap: 14px;
-}
-.fields > * {
-  margin: 0 !important;
-}
-.field {
-  display: grid;
-  gap: 5px;
-}
-.field > :is(span, label),
-.choices-of legend {
-  color: var(--heading);
-  font-size: var(--text-sm);
-  font-weight: 500;
-}
-input:not([type='checkbox']),
-select,
-textarea {
-  width: 100%;
-  min-height: var(--control-height);
-  padding: 8px 13px;
-  border: 1px solid var(--control-border);
-  border-radius: 10px;
-  background: var(--field);
-  color: var(--ink);
-  /* Smaller, and Safari on phones zooms in on the field. */
-  font-size: 16px;
-  transition:
-    border-color 0.2s,
-    box-shadow 0.2s;
-}
-:is(input:not([type='checkbox']), select, textarea):focus-visible {
-  outline: 0;
-  border-color: var(--blue);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 22%, transparent);
-}
-::placeholder {
-  color: color-mix(in srgb, var(--muted) 70%, transparent);
-}
-select {
-  appearance: none;
-  padding-right: 34px;
-  background: var(--field) var(--chevron) right 13px center / 11px auto no-repeat;
-}
-textarea {
-  resize: vertical;
-}
-textarea,
-input:is([type='url'], [readonly]) {
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-}
-@media (max-width: 640px) {
-  textarea,
-  input:is([type='url'], [readonly]) {
-    font-size: 16px;
-  }
-}
-/* Drawn here, as browsers paint theirs grey at night, which looks brown on this blue. */
-input[type='checkbox'] {
-  appearance: none;
-  flex: none;
-  display: grid;
-  place-content: center;
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  border: 1px solid var(--control-border);
-  border-radius: 5px;
-  background: var(--field);
-  cursor: pointer;
-  transition:
-    border-color 0.2s,
-    background 0.2s;
-}
-input[type='checkbox']::before {
-  content: '';
-  width: 12px;
-  height: 12px;
-  background: var(--button-ink);
-  -webkit-mask: var(--tick) center / contain no-repeat;
-  mask: var(--tick) center / contain no-repeat;
-  transform: scale(0);
-  transition: transform 0.2s;
-}
-input[type='checkbox']:checked {
-  border-color: var(--button-bg);
-  background: var(--button-bg);
-}
-input[type='checkbox']:checked::before {
-  transform: none;
-}
-@media (forced-colors: active) {
-  input[type='checkbox'] {
-    appearance: auto;
-  }
-}
-.check {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  font-size: var(--text-sm);
-  cursor: pointer;
-}
-.secret {
-  position: relative;
-}
-.secret input {
-  padding-right: 46px;
-}
-.secret button {
-  position: absolute;
-  inset: 1px 1px 1px auto;
-  width: 44px;
-  display: grid;
-  place-items: center;
-  border-radius: 9px;
-  background: none;
-  color: var(--muted);
-}
-.secret button[aria-pressed='true'] {
-  color: var(--blue);
-}
-.keep {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.keep > :only-child {
-  margin-left: auto;
-}
-
-/* How to sign in from now on, as someone chooses it when they first come. */
-.choices {
-  display: grid;
-  gap: 12px;
-}
-.choice {
-  border: 1px solid var(--control-border);
-  border-radius: 14px;
-  background: var(--ghost-bg);
-  transition:
-    border-color 0.2s,
-    background 0.2s;
-}
-@media (hover: hover) {
-  .choice:hover {
-    border-color: var(--blue);
-    background: var(--ghost-hover);
-  }
-}
-.choice > * {
-  margin: 0;
-}
-.choice-head {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  width: 100%;
-  padding: 13px 16px 14px;
-  border-radius: 13px;
-  background: none;
-  text-align: left;
-  cursor: pointer;
-  list-style: none;
-}
-.choice-head::-webkit-details-marker {
-  display: none;
-}
-.choice-head .icon {
-  box-sizing: content-box;
-  padding: 10px;
-  border-radius: 12px;
-  background: var(--tint);
-  color: var(--tint-ink);
-}
-.choice-head :is(strong, small) {
   display: block;
-}
-.choice-head strong {
-  color: var(--heading);
-  font-size: var(--text-base);
-  font-weight: 500;
-}
-.choice-head small {
-  color: var(--muted);
-  font-size: var(--text-sm);
-  line-height: 1.5;
-}
-.choice-head::after {
-  content: '';
   flex: none;
-  width: 11px;
-  height: 7px;
-  margin-left: auto;
-  background: var(--chevron) center / contain no-repeat;
-  rotate: -90deg;
-  transition: rotate 0.2s;
-}
-details[open] > .choice-head::after {
-  rotate: 0deg;
-}
-.choice > :is(form, .note, .status) {
-  margin: 0 16px 15px;
-}
-.choice > .status:empty {
-  margin: 0;
-}
-.later,
-.leave {
-  text-align: center;
-  font-size: var(--text-sm);
-  color: var(--muted);
-}
-.leave a {
-  text-underline-offset: 3px;
-  text-decoration-color: var(--control-border);
-}
-.warning {
-  display: flex;
-  gap: 11px;
-  padding: 11px 14px;
-  border: 1px solid var(--warn-line);
-  border-radius: 12px;
-  background: var(--warn);
-  color: var(--warn-ink);
-  font-size: var(--text-sm);
-}
-.warning .icon {
-  margin-top: 2px;
+  width: 24px;
+  height: 24px;
 }
 
+/* The one thing to do is filled. What else a page is for is tinted, and all the rest a word. */
+.filled,
+.tonal,
+.text {
+  position: relative;
+  flex: none;
+  padding: 10px 24px;
+  border: 0;
+  border-radius: 20px;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  text-align: center;
+  white-space: nowrap;
+  color: var(--on-blue);
+  background: var(--blue);
+  cursor: pointer;
+}
+.tonal {
+  color: var(--on-tint);
+  background: var(--tint);
+}
+.text {
+  padding-inline: 12px;
+  color: var(--blue);
+  background: none;
+}
+/* As large as a finger. */
+.filled::after,
+.tonal::after,
+.text::after {
+  position: absolute;
+  inset: -4px 0;
+  content: '';
+}
+button:disabled {
+  cursor: default;
+}
+/* Holding a finger on it longer selects no words. */
+:is(.filled, .tonal, .text, .act) {
+  -webkit-user-select: none;
+  user-select: none;
+}
+.filled:disabled {
+  padding-inline: 0;
+}
 .actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-flow: row-reverse wrap;
+  gap: 8px;
   align-items: center;
-  gap: 12px;
-}
-.actions form {
-  display: contents;
-}
-.button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  min-height: var(--control-height);
-  padding: 0 23px;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  font-size: var(--text-sm);
-  font-weight: 500;
-  text-decoration: none;
-  transition:
-    transform 0.2s,
-    background 0.2s,
-    box-shadow 0.2s;
-}
-/* A touch screen would keep a hover look on what was tapped last. */
-@media (hover: hover) {
-  .button:hover:not(:disabled) {
-    transform: translateY(-2px);
-  }
-}
-.button:active:not(:disabled) {
-  transform: translateY(0) scale(0.97);
-}
-.button .icon {
-  width: 17px;
-  height: 17px;
-}
-.button-wide {
-  width: 100%;
-  min-height: 48px;
-  font-size: var(--text-base);
-}
-.button-small {
-  min-height: 36px;
-  padding: 0 15px;
-  gap: 7px;
-}
-.button-primary {
-  background: var(--button-bg);
-  color: var(--button-ink);
-  box-shadow: 0 5px 15px #378bd824;
-}
-@media (hover: hover) {
-  .button-primary:hover:not(:disabled) {
-    background: var(--button-hover);
-    box-shadow: 0 7px 19px #378bd835;
-  }
-}
-.button-ghost {
-  background: var(--ghost-bg);
-  border-color: var(--control-border);
-  color: var(--accent-ink);
-}
-@media (hover: hover) {
-  .button-ghost:hover:not(:disabled) {
-    background: var(--ghost-hover);
-  }
-}
-.button-danger {
-  background: transparent;
-  border-color: var(--danger-line);
-  color: var(--danger);
-}
-.button.sure {
-  background: var(--danger);
-  border-color: var(--danger);
-  color: var(--page);
-}
-.text-button,
-.more-link {
-  background: none;
-  padding: 5px 0;
-  white-space: nowrap;
-  color: var(--accent-ink);
-  font-size: var(--text-sm);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  text-decoration-color: var(--control-border);
-}
-.more-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  text-decoration: none;
-}
-.more-link .icon {
-  width: 15px;
-  height: 15px;
-}
-.text-button.sure {
-  color: var(--danger);
-  font-weight: 600;
-  text-decoration-color: currentColor;
-}
-@media (hover: hover) {
-  .text-button:not(.sure):hover,
-  .more-link:hover {
-    color: var(--blue);
-  }
+  padding-top: 24px;
 }
 
-/* The other way in, below a dashed line as on a form. */
-.aside {
-  display: flex;
-  gap: 13px;
-  padding-top: 16px;
-  border-top: 1px dashed var(--control-border);
-  color: var(--muted);
-}
-.aside .icon {
-  width: 21px;
-  height: 21px;
-  margin-top: 1px;
-  color: var(--accent-ink);
-}
-.aside p {
-  font-size: var(--text-sm);
-}
-.aside strong {
-  color: var(--heading);
-  font-weight: 500;
-}
-
-/* A link is a letter that came by air: striped edges, a stamp with the door on it, and the
-   mark of the day it was sent. */
-.letter {
-  border: 7px solid transparent;
-  border-radius: 14px;
-  background:
-    var(--letter) padding-box,
-    var(--airmail) border-box;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-.letter::after {
-  content: none;
-}
-.letter > .eyebrow {
-  margin-top: 14px;
-}
-.letter > h1 {
-  max-width: calc(100% - 158px);
-  min-height: 74px;
-}
-.postage {
-  position: absolute;
-  top: 26px;
-  right: 28px;
-}
-/* The holes of the stamp lie on its edges, 12px apart, and the middle is whole. */
-.stamp {
-  width: 84px;
-  height: 108px;
-  filter: drop-shadow(0 2px 5px #2047752e);
-  rotate: 3deg;
-  animation: is-stamped 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) 0.65s backwards;
-}
-.stamp-paper {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  padding: 8px 8px 0;
-  background: var(--stamp);
-  -webkit-mask:
-    radial-gradient(circle, transparent 3px, #000 3.5px) -6px -6px / 12px 12px,
-    linear-gradient(#000, #000) center / calc(100% - 12px) calc(100% - 12px) no-repeat;
-  mask:
-    radial-gradient(circle, transparent 3px, #000 3.5px) -6px -6px / 12px 12px,
-    linear-gradient(#000, #000) center / calc(100% - 12px) calc(100% - 12px) no-repeat;
-}
-/* The door, x: 800–1440 and y: 20–760 of the painting. */
-.stamp-picture {
-  flex: 1;
+/* A list: its lines are a hair apart, and rounded together. */
+.rows {
+  display: grid;
+  gap: 2px;
   overflow: hidden;
+  border-radius: 20px;
 }
-.stamp-picture img {
-  display: block;
-  width: 261%;
-  max-width: none;
-  height: auto;
-  transform: translate(-47.85%, -2.1%);
-}
-.stamp-paper > span {
+.rows li {
+  position: relative;
   display: flex;
+  gap: 16px;
   align-items: center;
-  justify-content: space-between;
-  height: 21px;
-  color: var(--stamp-ink);
-  font-family: var(--font-display);
-  font-size: 11px;
-  font-style: italic;
-  line-height: 1;
+  min-height: 56px;
+  padding: 14px 20px;
+  background: var(--card);
+  border-radius: 4px;
 }
-.stamp-paper i {
-  width: 10px;
-  height: 10px;
-  background: var(--flower);
-  -webkit-mask: var(--flower-shape) center / contain no-repeat;
-  mask: var(--flower-shape) center / contain no-repeat;
+.card .rows li {
+  background: var(--tile);
 }
-.postmark {
+.rows li > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rows li > div > :empty {
+  display: none;
+}
+.about,
+.rows li > :is(span, time) {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  text-wrap: pretty;
+  color: var(--soft);
+}
+.rows li > :is(span, time) {
+  flex: none;
+  max-width: 45%;
+  text-align: right;
+}
+/* A word in blue has room around it, and still ends in line with the rest. */
+.rows .text {
+  margin-right: -12px;
+}
+/* As wide as the letter of a name, so that all words stand in line. */
+.rows .icon {
+  width: 40px;
+  height: 40px;
+  padding: 8px;
+  margin: -6px 0;
+  color: var(--blue);
+}
+.avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  font-size: 1.125rem;
+  font-weight: 500;
+  color: var(--on-tint);
+  background: var(--tint);
+}
+.rows li > .avatar {
+  max-width: none;
+  margin: -6px 0;
+  font-size: 1.125rem;
+  color: var(--on-tint);
+}
+/* A name that does something, wherever on its line it is pressed. */
+.whole {
+  padding: 0;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+.whole::before {
   position: absolute;
-  top: 8px;
-  right: 14px;
-  width: 156px;
-  color: var(--postmark);
-  opacity: 0.62;
-  overflow: visible;
-  rotate: -7deg;
-  animation: is-stamped 0.35s cubic-bezier(0.3, 1.3, 0.5, 1) 1.25s backwards;
+  inset: 0;
+  content: '';
 }
-.postmark text {
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.6px;
-  text-transform: uppercase;
+.whole:focus-visible {
+  outline: 0;
 }
-.postmark .postmark-ring {
-  font-size: 7.4px;
-  letter-spacing: 0;
+.whole:focus-visible::before {
+  border-radius: 4px;
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
 }
-@keyframes is-stamped {
-  from {
-    opacity: 0;
-    scale: 1.7;
-    rotate: 14deg;
+.rows li:first-child .whole:focus-visible::before {
+  border-top-left-radius: 20px;
+  border-top-right-radius: 20px;
+}
+.rows li:last-child .whole:focus-visible::before {
+  border-bottom-right-radius: 20px;
+  border-bottom-left-radius: 20px;
+}
+/* A line that is there only to do something says so in blue, like every other word that does. On a
+   card, where all of them do, it doesn't need to. */
+.act {
+  font-weight: 500;
+  color: var(--blue);
+}
+.card .act {
+  color: inherit;
+}
+.danger,
+.sure {
+  color: var(--bad);
+}
+/* Whom something happened to. */
+.rows a:not([class]) {
+  color: inherit;
+}
+/* Passkeys need the script. */
+@media (scripting: none) {
+  li:has([data-passkey]) {
+    display: none;
   }
 }
 
-/* Behind the door: the title is in the sky, and all else on cards that lie on the clouds. */
-.inside .page {
-  width: min(1080px, 100% - 64px);
-  padding: 0 0 96px;
+/* The name of a field lies in it until something else does, and then in its outline. */
+.field {
+  position: relative;
+}
+.field + .field,
+.field + fieldset,
+fieldset + .field {
+  margin-top: 24px;
+}
+.field label {
+  position: relative;
+  display: block;
+}
+.field label > span {
+  position: absolute;
+  top: -8px;
+  left: 12px;
+  max-width: calc(100% - 24px);
+  padding: 0 4px;
+  overflow: hidden;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--card);
+  pointer-events: none;
+}
+.field :placeholder-shown:not(:focus, :autofill) + span {
+  top: 16px;
+  font-size: 1rem;
+  line-height: 1.5rem;
+}
+.field :placeholder-shown:not(:focus)::placeholder {
+  color: transparent;
+}
+.field :is(input, textarea, select) {
+  display: block;
+  width: 100%;
+  height: 56px;
+  padding: 0 16px;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font: inherit;
+  color: inherit;
+  text-overflow: ellipsis;
+  background: transparent;
+  appearance: none;
+}
+.field textarea {
+  height: auto;
+  min-height: 82px;
+  padding: 16px;
+  resize: vertical;
+}
+.field select {
+  padding-right: 48px;
+}
+.field select option {
+  color: var(--ink);
+  background: var(--card);
+}
+.field :is(input, textarea, select):focus {
+  border-color: var(--blue);
+  outline: 0;
+  box-shadow: inset 0 0 0 1px var(--blue);
+}
+.field :focus + span {
+  color: var(--blue);
+}
+.field ::placeholder {
+  color: var(--soft);
+  opacity: 1;
+}
+/* An arrow: on to a page, or down to a list. */
+.inside li:has(.whole:not(.act))::after,
+.field label:has(select)::after {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border: solid var(--soft);
+  border-width: 1.5px 1.5px 0 0;
+  content: '';
+  pointer-events: none;
+  rotate: 45deg;
+}
+.field label:has(select)::after {
+  position: absolute;
+  top: 21px;
+  right: 18px;
+  rotate: 135deg;
+}
+.hint {
+  padding: 4px 16px 0;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--soft);
+}
+.field [data-peek] {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 48px;
+  height: 48px;
+  padding: 12px;
+  border: 0;
+  border-radius: 24px;
+  color: var(--soft);
+  background: none;
+  cursor: pointer;
+}
+.field:has([data-peek]) input {
+  padding-right: 56px;
+}
+[data-peek][aria-pressed='true'] {
+  color: var(--blue);
+}
+.check {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 40px;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.check input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--blue);
+}
+legend {
+  padding: 0 0 4px;
+  font-size: 0.875rem;
+  color: var(--soft);
+}
+
+/* What went wrong. While it goes well, what was pressed says so, and this only to whoever can't see
+   it. */
+.status {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: transparent;
+}
+.rows + .status:not(.bad),
+.hint + .status:not(.bad) {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.status.bad {
+  color: var(--bad);
+}
+.rows + .status.bad {
+  padding-top: 12px;
+}
+/* Right below a field, where its place is kept, or taken from the advice. So nothing moves. */
+.field .status {
+  min-height: 20px;
+  padding: 4px 16px 0;
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+.field:has(.status.bad) {
+  :is(input, input:focus) {
+    border-color: var(--bad);
+    box-shadow: inset 0 0 0 1px var(--bad);
+  }
+  label > span {
+    color: var(--bad);
+  }
+  .hint {
+    display: none;
+  }
+}
+
+.card {
+  padding: 36px;
+  background: var(--card);
+  border-radius: 28px;
+}
+
+/* Before the sign-in: one card. */
+.outside main {
+  width: min(448px, 100% - 2 * var(--gutter));
+  padding: max(24px, 50 * var(--high) - 236px) 0 24px;
+  margin: 0 auto;
+}
+.head {
+  margin-bottom: 28px;
+}
+.head p {
+  margin-top: 8px;
+}
+.head p + p {
+  color: var(--soft);
+}
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  justify-content: space-between;
+  padding: 16px 36px;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  color: var(--soft);
+}
+
+/* Behind it: a title, and what the page is made of below. */
+.inside :is(nav, main) {
+  width: min(var(--column), 100% - 2 * var(--gutter));
+  margin: 0 auto;
+}
+nav {
+  display: flex;
+  gap: 4px;
+  padding-top: 20px;
+}
+nav a {
+  padding: 8px 14px;
+  border-radius: 18px;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--soft);
+}
+nav a:first-child {
+  margin-left: -14px;
+}
+nav a:last-child {
+  margin: 0 -14px 0 auto;
+}
+nav [aria-current] {
+  color: var(--on-tint);
+  background: var(--tint);
+}
+.inside main {
+  padding: 40px 0 72px;
 }
 .title {
   display: flex;
+  gap: 20px;
   align-items: center;
-  gap: 22px;
-  min-height: 168px;
-  color: var(--on-sky);
+  margin-bottom: 24px;
 }
-.title h1 {
-  color: inherit;
-  font-size: 38px;
+.title > div {
+  flex: 1;
+  min-width: 0;
 }
 .title p {
-  opacity: 0.86;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+  color: var(--soft);
+}
+.title .avatar {
+  width: 64px;
+  height: 64px;
+  font-size: 1.75rem;
+  font-weight: 400;
 }
 .back {
   display: inline-flex;
+  gap: 8px;
   align-items: center;
-  gap: 4px;
-  font-size: var(--text-sm);
-  text-decoration: none;
-  opacity: 0.86;
+  margin-bottom: 16px;
+  font-size: 0.875rem;
 }
 .back .icon {
-  width: 15px;
-  height: 15px;
+  width: 20px;
+  height: 20px;
+  margin-left: -4px;
+}
+section {
+  margin-top: 32px;
+}
+h2 {
+  margin-bottom: 12px;
+}
+h2 + p {
+  margin: -10px 0 12px;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--soft);
+}
+.rows small {
+  font-size: 0.875rem;
+  color: var(--soft);
+}
+
+/* While it is pressed, and under a pointer. Where a finger has been, hover would stay behind. */
+.filled:active {
+  background: var(--blue-over);
+}
+.tonal:active {
+  background: var(--tint-over);
+}
+:is(.text, [data-peek], nav a:not([aria-current])):active,
+.whole:active::before {
+  background: var(--over);
 }
 @media (hover: hover) {
-  .back:hover {
-    opacity: 1;
+  a:not(.filled, .tonal, .text, .whole, nav a):hover {
     text-decoration: underline;
-    text-underline-offset: 3px;
   }
-}
-.board {
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  align-items: start;
-  gap: 24px;
-  margin-top: 44px;
-}
-.board > * {
-  grid-column: 1 / -1;
-}
-.board > .half {
-  grid-column: span 6;
-}
-.board > .wide {
-  grid-column: span 7;
-}
-.board > .wide + * {
-  grid-column: span 5;
-}
-.column {
-  display: grid;
-  gap: 24px;
-  min-width: 0;
-}
-.panel {
-  min-width: 0;
-  padding: 24px 28px 26px;
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  background: var(--surface);
-  box-shadow: var(--shadow-soft);
-  animation: arrives 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
-}
-.board > :nth-child(2) {
-  animation-delay: 0.07s;
-}
-.board > :nth-child(n + 3) {
-  animation-delay: 0.14s;
-}
-.panel > * + * {
-  margin-top: 16px;
-}
-.panel-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-  min-height: 36px;
-}
-.panel-head + * {
-  margin-top: 10px;
-}
-
-/* Everyone has a door of their own colour, like the ones on the islands. */
-.avatar {
-  --door: #c3defa;
-  position: relative;
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 45px;
-  border: 2.5px solid var(--frame);
-  border-radius: 19px 19px 6px 6px;
-  background: linear-gradient(150deg, color-mix(in srgb, var(--door), #fff 45%), var(--door));
-  box-shadow:
-    0 0 0 1px var(--control-border),
-    0 3px 9px #2047751c;
-  color: #35506f;
-  font-family: var(--font-display);
-  font-size: 18px;
-  font-style: italic;
-  line-height: 1;
-  text-indent: -4px;
-}
-.avatar.plain {
-  font-family: var(--font-body);
-  font-size: 16px;
-  font-style: normal;
-  font-weight: 500;
-}
-/* The knob, of brass. */
-.avatar::after {
-  content: '';
-  position: absolute;
-  right: 2.5px;
-  top: 58%;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: #dba53f;
-}
-.hue-1 {
-  --door: #f9cddc;
-}
-.hue-2 {
-  --door: #bfe6cf;
-}
-.hue-3 {
-  --door: #f5e3b5;
-}
-.hue-4 {
-  --door: #d8cff6;
-}
-.hue-5 {
-  --door: #b9e4ec;
-}
-.title .avatar {
-  width: 68px;
-  height: 82px;
-  border-width: 4px;
-  border-radius: 34px 34px 9px 9px;
-  font-size: 32px;
-}
-.title .avatar.plain {
-  font-size: 27px;
-}
-.title .avatar::after {
-  right: 6px;
-  width: 6px;
-  height: 6px;
-}
-.badge {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
-  background: var(--tint);
-  color: var(--tint-ink);
-}
-.chip {
-  display: inline-block;
-  padding: 1px 10px;
-  border-radius: 999px;
-  background: var(--tint);
-  color: var(--tint-ink);
-  font-size: var(--text-xs);
-  font-style: normal;
-  font-weight: 500;
-  line-height: 1.6;
-  vertical-align: 1px;
-}
-strong .chip {
-  margin-left: 8px;
-}
-.chip-here {
-  background: var(--good);
-  color: var(--good-ink);
-}
-.chip-admin {
-  background: var(--warn);
-  color: var(--warn-ink);
-}
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: end;
-  gap: 6px;
-}
-.ways-in {
-  flex: none;
-  display: flex;
-  gap: 6px;
-  color: var(--tint-ink);
-}
-.ways-in .missing {
-  opacity: 0.22;
-}
-
-.panel-head + .items {
-  margin-top: 4px;
-}
-.items li {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 13px 0;
-}
-.items li + li {
-  border-top: 1px solid var(--line);
-}
-.items li > div {
-  flex: 1;
-  display: grid;
-  min-width: 0;
-}
-.items li > form {
-  flex: none;
-}
-.items li > div > strong {
-  color: var(--heading);
-  font-size: var(--text-base);
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-.items li > div > span {
-  color: var(--muted);
-  font-size: var(--text-sm);
-  overflow-wrap: anywhere;
-}
-.items strong a {
-  text-decoration: none;
-}
-@media (hover: hover) {
-  .items strong a:hover {
-    color: var(--blue);
+  .filled:hover {
+    background: var(--blue-over);
   }
-}
-.items .off > :is(.avatar, div, .chips, .ways-in) {
-  opacity: 0.55;
-}
-.items .empty .badge {
-  background: none;
-  border: 1px dashed var(--control-border);
-  color: var(--muted);
-}
-/* The whole row leads to what it names. */
-.items.linked li {
-  margin: 0 -14px;
-  padding: 12px 14px;
-  border: 0;
-  border-radius: 12px;
-  transition: background 0.15s;
-}
-.items.linked strong a::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: 12px;
-}
-@media (hover: hover) {
-  .items.linked li:hover {
-    background: var(--tint);
+  .tonal:hover {
+    background: var(--tint-over);
+  }
+  :is(.text, [data-peek], nav a:not([aria-current])):hover,
+  .outside .whole:not(:disabled):hover::before {
+    background: var(--over);
+  }
+  .inside .whole:not(:disabled):hover::before {
+    background: var(--over-card);
   }
 }
 
-.history li {
-  display: flex;
-  gap: 12px;
-  padding: 8px 0;
-  break-inside: avoid;
-}
-.history .badge {
-  width: 30px;
-  height: 30px;
-  border-radius: 10px;
-}
-.history .badge .icon {
-  width: 15px;
-  height: 15px;
-}
-.history .alarm .badge {
-  background: var(--warn);
-  color: var(--warn-ink);
-}
-.history div {
-  min-width: 0;
-}
-.history p {
-  font-size: var(--text-sm);
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-.history p a {
-  color: var(--heading);
-  font-weight: 500;
-  text-decoration: none;
-}
-.history div > span {
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-.board > .panel:not(.half) > .history {
-  columns: 2;
-  column-gap: 48px;
-}
-
-.more summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 0;
-  color: var(--accent-ink);
-  font-size: var(--text-sm);
-  font-weight: 500;
-  cursor: pointer;
-  list-style: none;
-}
-.more summary::-webkit-details-marker {
-  display: none;
-}
-.more summary .icon {
-  width: 16px;
-  height: 16px;
-}
-.more form {
-  margin-top: 12px !important;
-}
-.fields .button {
-  justify-self: start;
-}
-.fields.row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 12px;
-}
-.fields.row .field {
-  flex: 1 1 140px;
-}
-.fields.row .note {
-  flex: 1 1 180px;
-}
-.choices-of {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 9px;
-}
-.choices-of legend {
-  padding: 0;
-  margin-bottom: 8px;
-}
-.choices-of.lines {
-  flex-direction: column;
-}
-.pill {
-  padding: 7px 15px 7px 12px;
-  border: 1px solid var(--control-border);
-  border-radius: 999px;
-  color: var(--heading);
-}
-.pill:has(:checked) {
-  background: var(--tint);
-  border-color: var(--blue);
-}
-.pill:has(:disabled) {
-  cursor: default;
-  opacity: 0.7;
-}
-.pill:has(:focus-visible) {
-  outline: 2px solid var(--blue);
-  outline-offset: 2px;
-}
-.whereabouts {
-  display: flex;
-  gap: 11px;
-  padding: 11px 14px;
-  border-radius: 12px;
-  background: var(--tint);
-  font-size: var(--text-sm);
-}
-.whereabouts .icon {
-  margin-top: 2px;
-  color: var(--tint-ink);
-}
-.whereabouts.trusted {
-  background: var(--good);
-}
-.whereabouts.trusted .icon {
-  color: var(--good-ink);
-}
-.rules,
-.steps {
-  display: grid;
-  gap: 10px;
-  counter-reset: step;
-  font-size: var(--text-sm);
-}
-.rules li,
-.steps li {
-  display: flex;
-  gap: 11px;
-}
-.rules .icon {
-  width: 16px;
-  height: 16px;
-  margin-top: 3px;
-  color: var(--good-ink);
-}
-.steps li::before {
-  counter-increment: step;
-  content: counter(step);
-  flex: none;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: var(--tint);
-  color: var(--tint-ink);
-  font-family: var(--font-display);
-  font-style: italic;
-  line-height: 26px;
-  text-align: center;
-}
-.facts {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 8px 18px;
-  font-size: var(--text-sm);
-}
-.facts dt {
-  color: var(--muted);
-}
-.copy-field {
-  display: flex;
-  gap: 10px;
-}
-/* What is shown only once comes in an envelope. */
-.once {
-  max-width: 720px;
-  border: 7px solid transparent;
-  border-radius: 16px;
-  background:
-    var(--letter) padding-box,
-    var(--airmail) border-box;
-}
-
-/* A wide window is filled by the painting, with the card on its calm side. */
-@media (min-width: 540px) and (min-aspect-ratio: 5/4),
-  (min-width: 880px) and (min-aspect-ratio: 1/1) {
+/* On a phone the page itself is the card. */
+@media (max-width: 599px) {
   :root {
-    --painting: max(177.7vh, min(100vw, 190vh));
-    --painting-top: 0px;
-    /* The door stays whole, up to the flowers at its right. */
-    --painting-left: min((100vw - var(--painting)) * 0.4, 100vw - var(--painting) * 0.845);
+    --gutter: 16px;
   }
-  .at-door .sky {
-    background: var(--sky-around);
+  html.outside {
+    background: var(--card);
   }
-  .painting .door img,
-  .spill {
-    -webkit-mask: none;
-    mask: none;
+  .outside main {
+    display: flex;
+    flex-direction: column;
+    width: auto;
+    min-height: calc(100 * var(--high));
+    padding: 48px 24px 16px;
   }
-  .at-door .page {
-    width: min(448px, 45vw);
-    margin: auto auto auto max(32px, env(safe-area-inset-left), 50vw - 590px);
-    padding: 8px 0 clamp(28px, 24vh - 130px, 112px);
+  .outside .card {
+    padding: 0;
+    border-radius: 0;
   }
-}
-/* In one wider still it is at the right, and goes over into the sky at its left. */
-@media (min-aspect-ratio: 19/10) {
-  :root {
-    --painting-left: calc(100vw - var(--painting));
+  .foot {
+    padding: 24px 0 0;
+    margin-top: auto;
   }
-  .painting .door img {
-    -webkit-mask: linear-gradient(90deg, transparent, #000 14%);
-    mask: linear-gradient(90deg, transparent, #000 14%);
-  }
-}
-
-@media (max-width: 860px) {
-  .board > :is(.half, .wide, .wide + *) {
-    grid-column: 1 / -1;
-  }
-}
-@media (max-width: 640px) {
-  :root {
-    --header: 64px;
-  }
-  .header-inner,
-  .at-door .header-inner,
-  .inside .page {
-    width: calc(100% - 32px);
-  }
-  .brand {
-    font-size: 23px;
-  }
-  .brand-note {
-    margin-left: 14px;
-    padding-left: 12px;
-  }
-  /* The way out is known by its drawing. */
-  .ways {
-    margin-right: -10px;
+  nav {
     gap: 0;
+    justify-content: space-between;
+    padding-top: 12px;
+    overflow-x: auto;
   }
-  .ways :is(a, button) {
-    padding: 0 12px;
+  nav a {
+    padding: 8px clamp(4px, 9vw - 25px, 8px);
   }
-  .ways button span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
+  nav a:is(:first-child, :last-child) {
+    margin: 0;
   }
-  .card {
-    padding: 28px 24px 26px;
-  }
-  .card::after {
-    top: 26px;
-    right: 24px;
-    width: 23px;
-    height: 23px;
-  }
-  .postage {
-    right: 18px;
-  }
-  .postmark {
-    right: 6px;
-    width: 136px;
-  }
-  .letter > h1 {
-    max-width: calc(100% - 128px);
-  }
-  h1 {
-    font-size: 27px;
-  }
-  .inside .sky {
-    height: 330px;
-  }
-  .islands img {
-    width: 570px;
+  .inside main {
+    padding-top: 28px;
   }
   .title {
-    align-items: start;
-    min-height: 200px;
-    padding-top: 14px;
-    gap: 16px;
-  }
-  .title h1 {
-    font-size: 29px;
+    gap: 12px;
   }
   .title .avatar {
-    width: 54px;
-    height: 65px;
-    font-size: 26px;
+    width: 48px;
+    height: 48px;
+    font-size: 1.375rem;
   }
-  .board,
-  .column {
-    gap: 16px;
+  .rows li {
+    gap: 12px;
+    padding-inline: 16px;
   }
-  .board {
-    margin-top: 32px;
+  .inside .card {
+    padding: 24px 20px;
+    border-radius: 24px;
   }
-  .panel {
-    padding: 20px 20px 22px;
-  }
-  .items .chips {
-    display: none;
-  }
-  .board > .panel:not(.half) > .history {
-    columns: auto;
-  }
-  .copy-field {
-    flex-direction: column;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation: none !important;
-    transition: none !important;
-  }
-  .sky > i,
-  .gust i {
-    display: none;
-  }
-}
-/* From one page to the next the painting stays, and the cards change. */
-@media (prefers-reduced-motion: no-preference) {
-  @view-transition {
-    navigation: auto;
-  }
-}
-
-/* The service's own fonts, in fonts/. Letters of other scripts, as in a Chinese name, are left to
-   the fonts of the system. */
-@font-face {
-  font-family: 'Playfair Display';
-  font-style: italic;
-  font-weight: 400 600;
-  font-display: swap;
-  src: url('/static/fonts/playfair-italic.woff2') format('woff2');
-  unicode-range:
-    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
-    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: 'Playfair Display';
-  font-style: italic;
-  font-weight: 400 600;
-  font-display: swap;
-  src: url('/static/fonts/playfair-italic-ext.woff2') format('woff2');
-  unicode-range:
-    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
-    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F,
-    U+A720-A7FF;
-}
-@font-face {
-  font-family: 'Noto Sans SC';
-  font-style: normal;
-  font-weight: 400 700;
-  font-display: swap;
-  src: url('/static/fonts/noto-sans.woff2') format('woff2');
-  unicode-range:
-    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
-    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: 'Noto Sans SC';
-  font-style: normal;
-  font-weight: 400 700;
-  font-display: swap;
-  src: url('/static/fonts/noto-sans-ext.woff2') format('woff2');
-  unicode-range:
-    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
-    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F,
-    U+A720-A7FF;
-}
-/* The curly quotes once more, with narrow ones besides (see the top). */
-@font-face {
-  font-family: 'Noto Sans SC';
-  font-style: normal;
-  font-weight: 400 700;
-  font-display: swap;
-  src: url('/static/fonts/noto-sans-quotes.woff2') format('woff2');
-  unicode-range: U+2018-2019, U+201c-201d;
 }

@@ -30,12 +30,13 @@ use crate::{
 
 pub fn routes(auth: Auth) -> Router<Auth> {
     Router::new()
-        .route("/admin", get(overview))
+        .route("/admin", get(people))
         .route("/admin/activity", get(activity))
         .route("/admin/networks", get(networks).post(save_network))
         .route("/admin/people", post(add_person))
         .route("/admin/people/new", get(new_person))
         .route("/admin/people/{id}", get(person).post(save_person))
+        .route("/admin/people/{id}/edit", get(edit_person))
         .route("/admin/people/{id}/link", post(new_link))
         .route("/admin/people/{id}/off", post(turn_off))
         .route("/admin/people/{id}/on", post(turn_on))
@@ -46,13 +47,18 @@ pub fn routes(auth: Auth) -> Router<Auth> {
         .route("/admin/passkeys/{id}/delete", post(remove_passkey))
         .route("/admin/links/{id}/delete", post(withdraw_link))
         .route("/admin/groups", post(add_group))
+        .route(
+            "/admin/groups/new",
+            get(async |State(auth): State<Auth>| show(&auth, page::new_group())),
+        )
         .route("/admin/groups/{name}/delete", post(delete_group))
-        .route("/admin/apps", post(add_app))
+        .route("/admin/apps", get(apps).post(add_app))
         .route(
             "/admin/apps/new",
-            get(async |State(auth): State<Auth>| show(&auth, page::app_form(&auth.config, None))),
+            get(async |State(auth): State<Auth>| show(&auth, page::edit_app(None))),
         )
         .route("/admin/apps/{id}", get(app).post(save_app))
+        .route("/admin/apps/{id}/edit", get(edit_app))
         .route("/admin/apps/{id}/secret", post(new_secret))
         .route("/admin/apps/{id}/delete", post(delete_app))
         // Around all of them, so none can be forgotten.
@@ -122,25 +128,15 @@ impl Deed<'_> {
     }
 }
 
-async fn overview(
-    State(auth): State<Auth>,
-    visitor: Visitor,
-    Extension(admin): Extension<Admin>,
-) -> Answer {
+async fn people(State(auth): State<Auth>, Extension(admin): Extension<Admin>) -> Answer {
     let page = auth.db.with(|db| {
-        let people = people::list(db)?;
-        let network = devices::network_person(db)?;
-        Ok(page::overview(&page::Overview {
+        let all = page::Everyone {
             admin: &admin.0,
-            network: network.and_then(|id| people.iter().find(|person| person.id == id)),
-            visitor: &visitor,
-            people: &people,
+            people: &people::list(db)?,
             links: &links::waiting(db, None)?,
             groups: &people::groups(db)?,
-            apps: &apps::list(db)?,
-            devices: devices::count(db)?,
-            events: &events::list(db, None, None, 10)?,
-        }))
+        };
+        Ok(page::people(&all))
     })?;
     Ok(show(&auth, page))
 }
@@ -163,7 +159,7 @@ async fn activity(State(auth): State<Auth>, Query(query): Query) -> Answer {
 async fn networks(State(auth): State<Auth>, visitor: Visitor) -> Answer {
     let page = auth.db.with(|db| {
         let chosen = devices::network_person(db)?;
-        let events = events::of_kind(db, "network", 12)?;
+        let events = events::of_kind(db, "network", 5)?;
         Ok(page::networks(&visitor, &people::list(db)?, chosen.as_deref(), &events))
     })?;
     Ok(show(&auth, page))
@@ -215,8 +211,8 @@ fn find(db: &rusqlite::Connection, id: &str) -> Result<Person, Failure> {
     people::find(db, id)?.ok_or_else(|| Failure::missing("person"))
 }
 
-/// Makes a link for `person`, which this page shows once. One for an administrator opens every
-/// door there is, so it lasts a day at most.
+/// Makes a link for `person`, which this page shows once. One for an administrator opens
+/// everything there is, so it lasts a day at most.
 fn link_page(
     auth: &Service,
     deed: &Deed,
@@ -261,9 +257,22 @@ async fn person(
             links: &links::waiting(db, Some(&id))?,
             devices: &devices::of(db, &id)?,
             passkeys: &passkeys::of(db, &id)?,
-            events: &events::list(db, Some(&id), None, 10)?,
+            events: &events::list(db, Some(&id), None, 5)?,
             person: &person,
         }))
+    })?;
+    Ok(show(&auth, page))
+}
+
+async fn edit_person(
+    State(auth): State<Auth>,
+    Extension(admin): Extension<Admin>,
+    Path(id): Path<String>,
+) -> Answer {
+    let page = auth.db.attempt(|db| {
+        let person = find(db, &id)?;
+        let itself = person.id == admin.0.id;
+        Ok::<_, Failure>(page::edit_person(&person, itself, &people::groups(db)?))
     })?;
     Ok(show(&auth, page))
 }
@@ -286,7 +295,7 @@ async fn save_person(
         if let Some(email) = email
             && people::by_email(db, email)?.is_some_and(|other| other.id != person.id)
         {
-            return Err(Failure::bad("Someone else here uses that email already."));
+            return Err(Failure::bad("Someone else here uses that email."));
         }
         let mut groups = groups_of(db, &form)?;
         // No one takes themself out of the admin group, and so locks everyone out.
@@ -461,7 +470,7 @@ async fn withdraw_link(
         Some(person) => deed.log(db, "link-withdrawn", Some(&person), None),
         None => Ok(()),
     })?;
-    // From the overview or from the person's page.
+    // Back to the person's page.
     Ok(go(&back_to(&auth, &Method::POST, "", &headers)))
 }
 
@@ -526,6 +535,11 @@ fn app_of(id: &str, form: &Fields) -> Result<App, Failure> {
     app.trouble().map_or(Ok(app), |trouble| Err(Failure::bad(trouble)))
 }
 
+async fn apps(State(auth): State<Auth>) -> Answer {
+    let page = auth.db.with(|db| Ok(page::apps(&auth.config, &apps::list(db)?)))?;
+    Ok(show(&auth, page))
+}
+
 fn find_app(db: &rusqlite::Connection, id: &str) -> Result<App, Failure> {
     apps::find(db, id)?.ok_or_else(|| Failure::missing("app"))
 }
@@ -557,7 +571,12 @@ fn after_saving(auth: &Service, app: &App, secret: Option<String>) -> Response {
 
 async fn app(State(auth): State<Auth>, Path(id): Path<String>) -> Answer {
     let app = auth.db.attempt(|db| find_app(db, &id))?;
-    Ok(show(&auth, page::app_form(&auth.config, Some(&app))))
+    Ok(show(&auth, page::app(&auth.config, &app)))
+}
+
+async fn edit_app(State(auth): State<Auth>, Path(id): Path<String>) -> Answer {
+    let app = auth.db.attempt(|db| find_app(db, &id))?;
+    Ok(show(&auth, page::edit_app(Some(&app))))
 }
 
 async fn save_app(
@@ -608,5 +627,5 @@ async fn delete_app(
         Ok::<_, Failure>(endings)
     })?;
     auth.tell(endings);
-    Ok(go("/admin"))
+    Ok(go("/admin/apps"))
 }

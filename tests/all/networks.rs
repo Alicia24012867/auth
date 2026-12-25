@@ -17,8 +17,8 @@ async fn a_trusted_network_signs_in_only_once_someone_is_chosen() {
     browser.network.replace("nyc".into());
     browser.open("/").await.goes_to("/login");
     let page = browser.open("/login").await;
-    page.says(200, "Sign in with a passkey");
-    assert!(!page.text.contains("Continue as"));
+    page.says(200, "Use your passkey");
+    assert!(!page.text.contains("on a trusted network"));
 
     site.trust(Some(&alicia));
     let done = browser.open("/").await;
@@ -30,7 +30,7 @@ async fn a_trusted_network_signs_in_only_once_someone_is_chosen() {
         .open("/account")
         .await
         .says(200, "by its network")
-        .says(200, "Came in from the network nyc");
+        .says(200, "Signed in from the network nyc");
 }
 
 #[tokio::test]
@@ -51,8 +51,8 @@ async fn an_app_opens_at_once_from_a_trusted_network() {
         let page = browser.open(&(program.ask() + more)).await;
         assert!(page.next().starts_with("/login?again=1&next=%2Fauth%3F"), "{}", page.next());
         let page = browser.open(&page.next()).await;
-        page.says(200, "Is it still you, Alicia?");
-        assert!(!page.text.contains("Continue as"));
+        page.says(200, "Confirm it’s you, Alicia");
+        assert!(!page.text.contains("on a trusted network"));
     }
 }
 
@@ -99,15 +99,17 @@ async fn the_network_alone_opens_no_admin_page_and_changes_nothing() {
         }
         browser.open("/admin").await.goes_to("/login?next=%2Fadmin");
         let page = browser.open("/login?next=%2Fadmin").await;
-        page.says(200, "The admin pages ask for your passkey");
-        assert!(!page.text.contains("Continue as"));
+        page.says(200, "Admin pages ask for a passkey");
+        assert!(!page.text.contains("on a trusted network"));
     }
     browser.submit("/login/network", &[]).await.goes_to("/account");
     browser.submit("/admin/networks", &[("person", "")]).await.goes_to("/login?next=%2Fadmin");
 
     let again = "/login?again=1&next=%2Faccount";
     let password = [("email", "a@example.com"), ("password", crate::site::PASSWORD)];
-    browser.send("/account/password", &password).await.goes_to(again);
+    let again_for_it = "/login?again=1&next=%2Faccount%2Fpassword";
+    browser.open("/account/password").await.goes_to(again_for_it);
+    browser.send("/account/password", &password).await.goes_to(again_for_it);
     browser.send("/account/password/delete", &[]).await.goes_to(again);
     browser.make_passkey("/account/passkeys").await.goes_to(again);
     let key = admin.keys.borrow()[0].id();
@@ -157,7 +159,13 @@ async fn whoever_signs_out_stays_out_until_they_say_so() {
     browser.open("/").await.goes_to("/account");
     browser.submit("/logout", &[]).await.goes_to("/signed-out");
     browser.open("/").await.goes_to("/login");
-    browser.open("/login?next=%2Fwelcome").await.says(200, "Continue as Alicia");
+    let page = browser.open("/login?next=%2Fwelcome").await;
+    page.says(200, "on a trusted network").says(200, ">Alicia</button>");
+    page.says(200, r#"href="/login?by=other&amp;next=%2Fwelcome""#);
+    // Someone else who sits there signs in as themself.
+    let page = browser.open("/login?by=other&next=%2Fwelcome").await;
+    page.says(200, "Use your passkey");
+    assert!(!page.text.contains("on a trusted network"));
 
     let next = [("next", "/welcome")];
     browser.send("/login/network", &next).await.goes_to("/welcome");
@@ -178,7 +186,7 @@ async fn an_administrator_chooses_the_person() {
     let guest = site.browser();
     guest.network.replace("gcp".into());
     guest.open("/").await.goes_to("/account");
-    admin.open("/admin/networks").await.says(200, "came in from the network gcp");
+    admin.open("/admin/networks").await.says(200, "signed in from the network gcp");
     // Turned off, it ends for whoever came in that way, and for no one else.
     choose("").await.goes_to("/admin/networks");
     assert_eq!(guest.is().await, None);

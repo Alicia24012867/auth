@@ -43,16 +43,29 @@ pub fn date(at: i64) -> String {
     format!("{day} {} {year}", MONTHS[month])
 }
 
-/// Dec 24, and 2026, for the postmark of a letter
-pub fn postmark(at: i64) -> (String, String) {
-    let (year, month, day, ..) = parts(at);
-    (format!("{} {day}", &MONTHS[month][..3]), year.to_string())
-}
-
 /// 24 Dec 2026, 08:31
 pub fn time(at: i64) -> String {
     let (year, month, day, hour, minute) = parts(at);
     format!("{day} {} {year}, {hour:02}:{minute:02}", &MONTHS[month][..3])
+}
+
+/// 08:31
+pub fn clock(at: i64) -> String {
+    let (.., hour, minute) = parts(at);
+    format!("{hour:02}:{minute:02}")
+}
+
+/// Today, Yesterday, 22 December, or with its year if that is over
+pub fn day(at: i64) -> String {
+    match (now() + ZONE).div_euclid(DAY) - (at + ZONE).div_euclid(DAY) {
+        0 => "Today".into(),
+        1 => "Yesterday".into(),
+        _ => {
+            let (year, month, day, ..) = parts(at);
+            let this_year = parts(now()).0 == year;
+            if this_year { format!("{day} {}", MONTHS[month]) } else { date(at) }
+        }
+    }
 }
 
 /// For the `datetime` of an element, in UTC.
@@ -113,8 +126,17 @@ mod tests {
         assert_eq!(date(1_709_222_400), "1 March 2024");
         assert_eq!(date(1_709_222_399), "29 February 2024");
         assert_eq!(machine(1_798_041_600), "2026-12-23T16:00Z");
-        assert_eq!(postmark(1_798_041_600), ("Dec 24".into(), "2026".into()));
         assert_eq!(time(-1), "1 Jan 1970, 07:59");
+    }
+
+    #[test]
+    fn days_have_names() {
+        assert_eq!(clock(1_798_041_600 + 8 * HOUR + 31 * MINUTE + 59), "08:31");
+        assert_eq!(day(now()), "Today");
+        assert_eq!(day(now() - DAY), "Yesterday");
+        assert_eq!(day(1_709_222_400), "1 March 2024");
+        let before = now() - 2 * DAY;
+        assert!(date(before).starts_with(&day(before)));
     }
 
     #[test]

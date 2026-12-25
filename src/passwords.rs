@@ -83,9 +83,7 @@ impl Passwords {
 pub fn weakness(password: &str, about: &[&str]) -> Option<String> {
     let length = password.chars().count();
     if length < SHORTEST {
-        return Some(format!(
-            "Use at least {SHORTEST} characters. A few words in a row work well."
-        ));
+        return Some(format!("Use at least {SHORTEST} characters."));
     }
     if length > LONGEST {
         return Some(format!("Use at most {LONGEST} characters."));
@@ -98,14 +96,8 @@ pub fn weakness(password: &str, about: &[&str]) -> Option<String> {
         known.extend(words.filter(|word| word.len() > 2).map(str::to_owned));
     }
     let known: Vec<&str> = known.iter().map(String::as_str).collect();
-    let strength = zxcvbn::zxcvbn(password, &known);
-    if strength.score() >= Score::Three {
-        return None;
-    }
-    let advice = strength.feedback();
-    let warning = advice.and_then(|advice| advice.warning()).map(|warning| warning.to_string());
-    let start = warning.unwrap_or_else(|| "This password would be easy to guess.".into());
-    Some(format!("{} Try a few words that don’t belong together.", start.trim_end()))
+    let weak = zxcvbn::zxcvbn(password, &known).score() < Score::Three;
+    weak.then(|| "That’s easy to guess. Try a few unrelated words.".into())
 }
 
 #[cfg(test)]

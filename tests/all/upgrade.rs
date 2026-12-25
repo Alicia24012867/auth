@@ -69,18 +69,19 @@ async fn everyone_comes_in_as_before() {
         .open("/account")
         .await
         .says(200, "by passkey")
-        .says(200, "Made a passkey with a letter");
+        .says(200, "Created a passkey with a link");
     browser.open("/admin").await.goes_to("/login?next=%2Fadmin");
     // So is a passkey, more than once.
     browser.keys.borrow_mut().push(key);
     browser.use_passkey("/admin").await.goes_to("/admin");
     browser.submit("/logout", &[]).await;
     browser.use_passkey("/admin").await.goes_to("/admin");
-    browser.open("/admin").await.says(200, "Mei").says(200, "The blog");
-    // Letters and applications go on as well.
+    browser.open("/admin").await.says(200, "Mei</a>");
+    browser.open("/admin/apps").await.says(200, "The blog</a>");
+    // Links and applications go on as well.
     let mei = site.browser();
-    let letter = format!("/invite/{token}");
-    let place = mei.open(&letter).await.next();
+    let link = format!("/invite/{token}");
+    let place = mei.open(&link).await.next();
     mei.send(&format!("{place}/device"), &[]).await.goes_to("/welcome");
     assert_eq!(mei.is().await.as_deref(), Some("Mei"));
     let known = site.auth.db.with(|db| auth::apps::has_secret(db, "blog", "kept as it is"));

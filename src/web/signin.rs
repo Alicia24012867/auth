@@ -47,7 +47,7 @@ pub fn routes() -> Router<Auth> {
         .route("/login/passkey/options", post(passkey_options))
         .route("/login/passkey/verify", post(by_passkey))
         .route("/login/network", post(by_network))
-        .route("/join/{token}", get(letter))
+        .route("/join/{token}", get(join_page))
         .route("/join/{token}/passkey/options", post(link_passkey_options))
         .route("/join/{token}/passkey/verify", post(link_passkey))
         .route("/join/{token}/password", post(link_password))
@@ -90,8 +90,8 @@ fn is_admin_page(path: &str) -> bool {
     path == "/admin" || path.starts_with("/admin/")
 }
 
-/// The page to sign in on. `way` says where they go from there (`next`), and whether they are
-/// signed in but have to show it once more (`again`).
+/// The page to sign in on. `way` says where they go from there (`next`), whether they are signed in
+/// but have to show it once more (`again`), and whether they have chosen how (`by`).
 fn sign_in_form(
     auth: &Service,
     visitor: &Visitor,
@@ -102,20 +102,33 @@ fn sign_in_form(
     let next = local_path(way.get("next"));
     let request = Request::in_path(auth, next);
     let admin = is_admin_page(next);
+    let by = way.get("by");
     // The network shows no one who they are, and opens no admin page.
-    let network = if admin || way.has("again") { None } else { network_person(auth, visitor)? };
+    let other = admin || way.has("again") || by.is_some() || trouble.is_some();
+    let network = if other { None } else { network_person(auth, visitor)? };
     let again = signed_in.filter(|_| way.has("again")).map(|signed_in| &signed_in.person);
-    let email = again.and_then(|person| person.email.as_deref()).unwrap_or_default();
+    let email = match again {
+        Some(person) => person.email.as_deref(),
+        None => way.text("email"),
+    };
+    // A browser where a password signed someone in before is likely to do it that way again, unless
+    // it is known to be someone who has none. Without a script, a form that was sent comes back.
+    let password = match (by, again) {
+        (Some(by), _) => by == "password",
+        (None, Some(person)) => person.has_password() && person.passkeys == 0,
+        (None, None) => visitor.known.is_some(),
+    };
     let page = pages::signin::sign_in(
         &auth.config,
         &SignIn {
             app: request.as_ref().map(|request| request.app.settings.name.as_str()),
             next,
-            again: again.map(|person| person.name.as_str()),
+            again,
             admin,
             network: network.map(|person| person.name),
             cancel: request.as_ref().map(|request| request.cancelled(auth)),
-            email: way.text("email").unwrap_or(email),
+            password: !admin && (password || trouble.is_some()),
+            email: email.unwrap_or_default(),
             trouble,
         },
     );
@@ -303,12 +316,18 @@ fn open_link(auth: &Service, token: &str) -> Result<(Link, Person), Failure> {
 }
 
 /// Opening the link doesn't use it: messengers open links by themselves, to show a preview.
-async fn letter(State(auth): State<Auth>, visitor: Visitor, Path(token): Path<String>) -> Answer {
+async fn join_page(
+    State(auth): State<Auth>,
+    visitor: Visitor,
+    Path(token): Path<String>,
+    Query(way): Query,
+) -> Answer {
     let (link, person) = open_link(&auth, &token)?;
     let here = auth.db.with(|db| devices::current(db, &visitor))?;
     let here = here.filter(|here| here.device.proof != Proof::Network);
     let here = here.map(|here| here.person);
-    let page = pages::signin::letter(&auth.config, &person, &link, &token, here.as_ref());
+    let password = way.get("by") == Some("password");
+    let page = pages::signin::join(&auth.config, &person, &link, &token, here.as_ref(), password);
     Ok(page.show(&auth.config).into_response())
 }
 
@@ -432,5 +451,5 @@ async fn leave(State(auth): State<Auth>, visitor: Visitor, Form(fields): Form) -
 
 /// The advice beside every field for a new password.
 pub fn password_hint() -> String {
-    format!("At least {SHORTEST} characters. A few words in a row are easy to remember.")
+    format!("At least {SHORTEST} characters. A few words work well.")
 }

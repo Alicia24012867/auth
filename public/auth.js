@@ -1,35 +1,44 @@
 // What the pages can't do as plain forms: passkeys, and the small comforts around them.
 (() => {
   const all = (selector, work) => document.querySelectorAll(selector).forEach(work);
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const oops = 'Something went wrong. Please try again.';
+  const offline = () => {
+    throw new Error('There is no connection. Please try again.');
+  };
 
-  // Each way to sign in has a line of its own, where it says how it goes.
-  const say = (from, text, bad = false) => {
-    const line = from.closest('.way')?.querySelector('[data-status]');
-    if (!line) return;
-    line.textContent = text;
-    line.classList.toggle('bad', bad);
+  // How it goes is said by the button itself. What went wrong has a line of its own, from where the
+  // rest is read to whoever can't see the button.
+  const tell = (way, words, wrong = false) => {
+    const line = way.querySelector('[data-status]');
+    line.textContent = words;
+    line.classList.toggle('bad', wrong);
+  };
+  const names = new Map();
+  const say = (button, words, wrong = false) => {
+    if (!names.has(button)) names.set(button, button.textContent);
+    // It stays as wide as it is, so that nothing beside it moves.
+    const wide = wrong || button.matches('.whole') ? '' : `${button.offsetWidth}px`;
+    button.style.width = wide;
+    button.textContent = wrong ? names.get(button) : words;
+    button.disabled = !wrong;
+    tell(button.closest('[data-way]'), words, wrong);
     settle();
   };
 
   // The keyboard of a phone covers half a form, and Safari takes every touch in the strip above it
-  // for its own bar. So the page moves on until the button is clear of both, and what is said below
-  // it, if the field that they are writing in can stay in view.
+  // for its own bar. So the page moves on until the button is clear of both, if the field that they
+  // are writing in can stay in view.
   const view = window.visualViewport;
   const makeRoom = () => {
     const field = document.activeElement;
-    const line = field?.form?.querySelector('[data-status]');
-    const last = line?.textContent ? line : field?.form?.querySelector('[type="submit"]');
-    if (!last || !view || view.scale > 1.01 || innerHeight - view.height < 100) return;
+    const button = field?.form?.querySelector('[type="submit"]');
+    if (!button || !view || view.scale > 1.01 || innerHeight - view.height < 100) return;
     // Browsers don't agree on what their positions start from, only on where the page does.
     const seen = scrollY - view.pageTop;
-    const hidden = last.getBoundingClientRect().bottom + 14 + seen - view.height;
+    const hidden = button.getBoundingClientRect().bottom + 14 + seen - view.height;
     const room = field.getBoundingClientRect().top - 40 + seen;
-    if (hidden > 1 && hidden < room) {
-      // Not scrollIntoView: in Safari it knows nothing of the keyboard.
-      scrollBy({ top: hidden, behavior: still ? 'auto' : 'smooth' });
-    }
+    // Not scrollIntoView: in Safari it knows nothing of the keyboard.
+    if (hidden > 1 && hidden < room) scrollBy(0, hidden);
   };
   // Only once the browser's own scrolling is over.
   let settling;
@@ -47,29 +56,13 @@
       method: 'POST',
       headers: { accept: 'application/json', ...(json && { 'content-type': 'application/json' }) },
       body: json ? JSON.stringify(body) : body,
-    });
+    }).catch(offline);
     const answer = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(answer.error || oops);
+    if (!response.ok) throw Object.assign(new Error(answer.error || oops), answer);
     return answer;
   };
 
-  // The door in the painting opens before the page goes on to what is beyond it, unless the next page
-  // has a door too. On a phone it is at the top of the page, out of sight for whoever has just written
-  // in the form, so the keyboard goes and the page moves up.
-  const go = async (place) => {
-    const door = document.querySelector('[data-door="shut"]');
-    if (door && !/^\/(login|welcome)\b/.test(place)) {
-      door.dataset.door = 'opens';
-      if (!still) {
-        document.activeElement?.blur();
-        scrollTo({ top: 0, behavior: 'smooth' });
-        await new Promise((resolve) => setTimeout(resolve, 1700));
-      }
-    }
-    location.assign(place);
-  };
-
-  // A page that comes back just as they left it may not be true any more: the letter has been used,
+  // A page that comes back just as they left it may not be true any more: the link has been used,
   // or they have signed out since.
   addEventListener('pageshow', (event) => event.persisted && location.reload());
 
@@ -128,48 +121,67 @@
     return () => post(`${at}/verify`, { asked, answer: toJson(key), next });
   };
 
-  // The email field offers passkeys along with saved passwords, where browsers can do that. They do
-  // one thing with passkeys at a time, so the offer gives way to a button, and comes back after it.
-  let waiting;
-  const offer = async () => {
-    const button = document.querySelector('[data-passkey="use"]');
-    const field = document.querySelector('[autocomplete~="webauthn"]');
-    if (!button || !field || !(await passkeys?.isConditionalMediationAvailable?.())) return;
-    const { signal } = (waiting = new AbortController());
-    const verify = await ask(button.dataset, { mediation: 'conditional', signal }).catch(() => {});
-    if (!verify) return;
+  const finish = async (button, verify) => {
+    say(button, button.dataset.busy);
     try {
-      say(button, 'Signing in…');
-      await go((await verify()).redirect);
+      const done = await verify();
+      if (done) location.assign(done.redirect);
     } catch (error) {
       say(button, explain(error), true);
       offer();
     }
   };
+
+  // The email field offers passkeys along with saved passwords, where browsers can do that. They do
+  // one thing with passkeys at a time, so the offer gives way to a button, and comes back after it.
+  let waiting;
+  const offer = async () => {
+    const field = document.querySelector('[autocomplete~="webauthn"]');
+    const use = document.querySelector('[data-passkey="use"]');
+    if (!field || !use || !(await passkeys?.isConditionalMediationAvailable?.())) return;
+    const { signal } = (waiting = new AbortController());
+    const verify = await ask(use.dataset, { mediation: 'conditional', signal }).catch(() => {});
+    if (!verify) return;
+    // Beside the passkey, and not in the form, is where they look for how it goes.
+    if (!field.form.hidden) turn(field.form.querySelector('[data-turn]'));
+    await finish(use, verify);
+  };
   offer();
+
+  // A card may hold the ways to go on and a form for one of them, and shows one of the two.
+  const turn = (link) => {
+    const way = document.getElementById(link.dataset.turn);
+    link.closest('[data-way]').hidden = true;
+    way.hidden = false;
+    tell(way, '');
+    return way;
+  };
+  all('[data-turn]', (link) =>
+    link.addEventListener('click', (event) => {
+      event.preventDefault();
+      const first = turn(link).querySelector('input:not([type="hidden"], [hidden]), .whole');
+      // Safari would mark it after a touch as well, as if it were chosen.
+      first.focus({ focusVisible: !event.detail });
+    }),
+  );
 
   all('[data-passkey]', (button) => {
     if (!passkeys) {
-      button.hidden = true;
-      button.parentElement.querySelector('[data-no-passkey]').hidden = false;
+      const way = button.closest('[data-way]');
+      const others = way.querySelectorAll('.whole:not([data-passkey]), .filled');
+      button.closest('li').hidden = true;
+      if (!others.length) {
+        const only = 'This browser can’t use passkeys. Safari, Chrome, Edge and Firefox can.';
+        say(button, only, true);
+      } else if (others.length === 1 && others[0].dataset.turn) {
+        // With a single way left, there is nothing to choose.
+        turn(others[0]).querySelector('[data-turn]').hidden = true;
+      }
       return;
     }
-    button.addEventListener('click', async () => {
+    button.addEventListener('click', () => {
       waiting?.abort();
-      button.disabled = true;
-      say(button, '');
-      try {
-        const verify = await ask(button.dataset);
-        if (!verify) return;
-        say(button, button.dataset.passkey === 'make' ? 'Saving your passkey…' : 'Signing in…');
-        const { redirect } = await verify();
-        say(button, 'You’re in.');
-        await go(redirect);
-      } catch (error) {
-        say(button, explain(error), true);
-        button.disabled = false;
-        offer();
-      }
+      finish(button, async () => (await ask(button.dataset))?.());
     });
   });
 
@@ -178,15 +190,14 @@
       event.preventDefault();
       const button = event.submitter ?? form.querySelector('[type="submit"]');
       const fields = new URLSearchParams(new FormData(form));
-      button.disabled = true;
-      say(form, 'One moment…');
+      say(button, button.dataset.busy);
       try {
-        const { redirect } = await post(form.action, fields);
-        say(form, '');
-        await go(redirect);
+        location.assign((await post(form.action, fields)).redirect);
       } catch (error) {
-        say(form, error.message || oops, true);
-        button.disabled = false;
+        // Below the field that it is about, which is the password unless it says so.
+        const field = form.elements[error.field ?? 'password']?.closest('.field');
+        field?.append(form.querySelector('[data-status]'));
+        say(button, error.message || oops, true);
       }
     }),
   );
@@ -204,12 +215,12 @@
 
   // What can't be undone asks for a second press, and forgets the first one after a while.
   all('[data-sure]', (button) => {
-    const words = button.innerHTML;
+    const words = button.textContent;
     let timer;
     const calm = () => {
       clearTimeout(timer);
       button.classList.remove('sure');
-      button.innerHTML = words;
+      button.textContent = words;
     };
     button.addEventListener('click', (event) => {
       if (button.classList.contains('sure')) return;
@@ -223,7 +234,7 @@
 
   all('[data-copy]', (button) =>
     button.addEventListener('click', async () => {
-      const field = button.parentElement.querySelector('input');
+      const field = button.form.querySelector('input');
       field.select();
       try {
         await navigator.clipboard.writeText(field.value);

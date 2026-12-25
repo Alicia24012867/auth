@@ -6,7 +6,12 @@ use auth::{
 };
 use serde_json::json;
 
-use crate::site::{Key, Kind, PASSWORD, SURE, Site, UNSURE};
+use crate::site::{Key, Kind, PASSWORD, Page, SURE, Site, UNSURE};
+
+/// The ways to sign in, and the form for a password, when they are what the card shows.
+const WAYS: &str = r#"<div id="ways" data-way>"#;
+const BY_PASSWORD: &str =
+    r#"<form id="password" method="post" action="/login" data-send data-way>"#;
 
 #[tokio::test]
 async fn a_passkey_signs_in_for_a_year() {
@@ -28,7 +33,7 @@ async fn a_passkey_signs_in_for_a_year() {
     );
     browser.open("/").await.goes_to("/account");
     browser.open("/login?next=%2Fwelcome").await.goes_to("/welcome");
-    browser.open("/admin/apps/new").await.says(200, "Register");
+    browser.open("/admin/apps/new").await.says(200, "Add an app");
 }
 
 #[tokio::test]
@@ -125,7 +130,7 @@ async fn an_email_and_a_password_sign_in() {
 
     // Showing it once more doesn't shorten that, and their email is there already.
     let page = browser.open("/login?again=1").await;
-    page.says(200, "Is it still you, Mei Lin?").says(200, r#"value="mei@example.com""#);
+    page.says(200, "Confirm it’s you, Mei Lin").says(200, r#"value="mei@example.com""#);
     assert!(!page.text.contains("Keep me signed in"));
     let form = [("email", "mei@example.com"), ("password", PASSWORD), ("again", "1")];
     let done = browser.submit("/login", &form).await;
@@ -160,9 +165,44 @@ async fn an_email_and_a_password_sign_in() {
     let form = [("email", "mei@example.com"), ("password", "no"), ("next", "/welcome")];
     let page = browser.submit("/login", &form).await;
     page.says(401, wrong).says(401, r#"value="mei@example.com""#).says(401, r#"value="/welcome""#);
+    page.says(401, BY_PASSWORD);
 
     site.sql("UPDATE people SET disabled_at = 1 WHERE id = ?", &[&person.id]);
     browser.use_password("mei@example.com", PASSWORD).await.says(401, wrong);
+}
+
+#[tokio::test]
+async fn the_card_opens_with_the_likely_way_to_sign_in() {
+    let site = Site::start().await;
+    let (_, mei) = site.with_password("Mei", &[], "mei@example.com").await;
+    let (_, alicia) = site.with_passkey("Alicia", &["admin"]).await;
+    // Whoever is known is asked for what they have, and for nothing else.
+    let page = mei.open("/login?again=1").await;
+    page.says(200, BY_PASSWORD);
+    assert!(!page.text.contains(r#"id="ways""#) && !page.text.contains("Try another way"));
+    let page = alicia.open("/login?again=1").await;
+    page.says(200, WAYS);
+    assert!(!page.text.contains("password"));
+    // The one that the card doesn't show is there as well, for the script to turn to.
+    let by_password = |page: &Page| {
+        page.says(200, r#"data-turn="password""#).says(200, r#"data-turn="ways""#);
+        let shows = [WAYS, BY_PASSWORD].map(|way| page.text.contains(way));
+        assert_ne!(shows[0], shows[1]);
+        shows[1]
+    };
+    // Someone unknown gets both to choose from, and so does whoever used a passkey here.
+    let stranger = site.browser();
+    assert!(!by_password(&stranger.open("/login").await));
+    // Without a script, links lead from one to the other.
+    assert!(by_password(&stranger.open("/login?by=password&next=%2Faccount").await));
+    assert!(!by_password(&stranger.open("/login?by=other&next=%2Faccount").await));
+    alicia.submit("/logout", &[]).await;
+    assert!(!by_password(&alicia.open("/login").await));
+    // Where someone signed in with a password, it is what they come for the next time.
+    mei.submit("/logout", &[]).await;
+    mei.use_password("mei@example.com", PASSWORD).await.goes_to("/account");
+    mei.submit("/logout", &[]).await;
+    assert!(by_password(&mei.open("/login").await));
 }
 
 #[tokio::test]
@@ -208,7 +248,7 @@ async fn the_admin_pages_want_a_passkey_from_today() {
     browser.open("/admin").await.goes_to(ask);
     browser.submit("/admin/people", &[("name", "Mallory")]).await.goes_to(ask);
     let page = browser.open(ask).await;
-    page.says(200, "The admin pages ask for your passkey every 12 hours.");
+    page.says(200, "Admin pages ask for a passkey every 12 hours.");
     assert!(!page.text.contains("type=\"password\""));
 
     browser.make_passkey("/account/passkeys").await.goes_to("/account");

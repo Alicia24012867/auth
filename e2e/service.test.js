@@ -9,6 +9,8 @@ import { eventually, fromNyc, startApp, startService } from './service.js';
 const password = 'lanterns over the quiet sea';
 const make = '[data-passkey="make"]';
 const use = '[data-passkey="use"]';
+/** What turns a card from the ways to sign in to the form for a password. */
+const turn = '[data-turn=password]';
 
 let service, app, chrome;
 /** Alicia's computer, Mei's, one that is used by both, and Mei's phone. */
@@ -39,7 +41,6 @@ test('the first link makes an administrator with a passkey', async () => {
   await alicia.goto(service.firstLink);
   await says(alicia, /Alicia/);
   await alicia.click(make);
-  await alicia.waitFor(`document.querySelector('[data-door="opens"]')`);
   await alicia.arrives('/welcome');
 
   const [passkey, ...others] = await alicia.passkeys();
@@ -52,6 +53,17 @@ test('the first link makes an administrator with a passkey', async () => {
   await says(alicia, /used/);
 });
 
+test('she adds a password as well', async () => {
+  await alicia.goto(at('/welcome'));
+  await alicia.click('[href="/account/password"]');
+  await alicia.arrives('/account/password');
+  await alicia.fill('[name=email]', 'alicia@example.com');
+  await alicia.fill('[name=password]', 'a boat of paper on the canal');
+  await alicia.press('Enter');
+  await alicia.arrives('/account');
+  await says(alicia, /alicia@example.com/);
+});
+
 test('she signs out, and in again with the passkey', async () => {
   // With a finger on the sensor, the browser's own offer would sign her in at once.
   await alicia.presence(false);
@@ -61,7 +73,6 @@ test('she signs out, and in again with the passkey', async () => {
   await alicia.goto(at('/admin'));
   await alicia.arrives('/login');
   await alicia.touch(use);
-  await alicia.waitFor(`document.querySelector('[data-door="opens"]')`);
   await alicia.arrives('/admin');
 });
 
@@ -73,26 +84,27 @@ test('the browser offers the passkey in the email field by itself', async () => 
   await says(alicia, /People/);
 });
 
-let letter;
-test('she writes a letter to someone new', async () => {
+let link;
+test('she invites someone new', async () => {
   await alicia.goto(at('/admin/people/new'));
   await alicia.fill('[name=name]', 'Mei');
   await alicia.click('[name=groups][value=family]');
   await alicia.click('[name=groups][value=friends]:checked');
   await alicia.click('main form [type=submit]');
-  await alicia.waitFor(`document.querySelector('.once input')`);
-  letter = await alicia.evaluate(`document.querySelector('.once input').value`);
-  assert.ok(letter.startsWith(at('/join/')), letter);
+  await alicia.waitFor(`document.querySelector('[readonly]')`);
+  link = await alicia.evaluate(`document.querySelector('[readonly]').value`);
+  assert.ok(link.startsWith(at('/join/')), link);
 });
 
-test('the letter takes an email and a password', async () => {
-  await mei.goto(letter);
+test('the link takes an email and a password', async () => {
+  await mei.goto(link);
   await says(mei, /Mei/);
-  await mei.click('details summary');
+  await mei.click(turn);
+  await mei.waitFor(`document.activeElement.name === 'email'`);
   await mei.fill('[name=email]', 'mei@example.com');
   await mei.fill('[name=password]', 'password12');
   await mei.press('Enter');
-  await mei.waitFor(`document.querySelector('.bad')?.innerText.includes('don’t belong together')`);
+  await mei.waitFor(`document.querySelector('.bad')?.innerText.includes('easy to guess')`);
   await mei.fill('[name=password]', password);
   await mei.press('Enter');
   await mei.arrives('/welcome');
@@ -106,7 +118,7 @@ test('she adds a passkey later, once she has shown who she is', async () => {
   await mei.waitFor(`document.querySelector('${make}')`);
   await mei.click(make);
   await mei.arrives('/login');
-  await says(mei, /still you, Mei/);
+  await says(mei, /Confirm it’s you, Mei/);
   await mei.fill('[name=password]', 'not my password');
   await mei.press('Enter');
   await mei.waitFor(`document.querySelector('.bad')?.innerText.includes('don’t belong together')`);
@@ -124,6 +136,7 @@ test('both ways lead in on a new device', async () => {
   await mei.forgetCookies();
   await mei.goto(at('/account'));
   await mei.arrives('/login');
+  await mei.click(turn);
   await mei.fill('[name=email]', 'MEI@example.com');
   await mei.fill('[name=password]', password);
   await mei.press('Enter');
@@ -135,7 +148,50 @@ test('both ways lead in on a new device', async () => {
   await mei.arrives('/account');
 });
 
-test('on a phone, the keyboard hides neither the button, nor what is wrong, nor the door', async () => {
+test('nothing moves while someone signs in, and the button says how it goes', async () => {
+  // The title, the card, and the button once there is one.
+  const places = () =>
+    shared.evaluate(`{
+      const place = (selector) => document.querySelector(selector).getBoundingClientRect();
+      const [title, card, button] = ['h1', '.card', '.filled'].map(place);
+      [title.left, title.top, card.top, card.bottom, button.right, button.bottom].map(Math.round);
+    }`);
+  // Every word that it says and how wide it is then, also after the page has gone on.
+  const words = () => shared.evaluate(`sessionStorage.words`);
+  const watch = `{
+    const button = document.querySelector('form [type=submit]');
+    const note = () => (sessionStorage.words += '|' + button.innerText + ' ' + button.offsetWidth);
+    new MutationObserver(note).observe(button, { childList: true });
+    sessionStorage.words = '';
+    button.offsetWidth;
+  }`;
+  await shared.send('Emulation.setDeviceMetricsOverride', {
+    width: 1280,
+    height: 800,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await shared.goto(at('/account'));
+  await shared.arrives('/login');
+  const [left, top, cardTop] = await places();
+  await shared.click(turn);
+  const before = await places();
+  assert.deepEqual(before.slice(0, 3), [left, top, cardTop]);
+  const wide = await shared.evaluate(watch);
+  await shared.fill('[name=email]', 'mei@example.com');
+  await shared.fill('[name=password]', 'not my password');
+  await shared.press('Enter');
+  await shared.waitFor(`document.querySelector('.bad')`);
+  assert.deepEqual(await places(), before);
+  assert.equal(await words(), `|Signing in… ${wide}|Sign in ${wide}`);
+  await shared.fill('[name=password]', password);
+  await shared.press('Enter');
+  await shared.arrives('/account');
+  assert.equal(await words(), `|Signing in… ${wide}|Sign in ${wide}|Signing in… ${wide}`);
+  await shared.forgetCookies();
+});
+
+test('on a phone, the keyboard hides neither the button nor what is wrong', async () => {
   const size = { width: 390, height: 760, deviceScaleFactor: 2, mobile: true };
   await phone.send('Emulation.setDeviceMetricsOverride', size);
   // This browser has no keyboard on its screen. The page is only told of one while she writes, and
@@ -154,6 +210,7 @@ test('on a phone, the keyboard hides neither the button, nor what is wrong, nor 
 
   await phone.goto(at('/account'));
   await phone.arrives('/login');
+  await phone.click(turn);
   await phone.fill('[name=email]', 'mei@example.com');
   await inSight('form [type=submit]');
   await phone.fill('[name=password]', 'not my password');
@@ -164,7 +221,6 @@ test('on a phone, the keyboard hides neither the button, nor what is wrong, nor 
   await inSight('form .bad');
   await phone.fill('[name=password]', password);
   await phone.press('Enter');
-  await phone.waitFor(`document.querySelector('[data-door="opens"]') && scrollY === 0`);
   await phone.arrives('/account');
 });
 
@@ -172,6 +228,8 @@ test('without scripts there is still the password', async () => {
   await shared.send('Emulation.setScriptExecutionDisabled', { value: true });
   await shared.goto(at('/account'));
   await shared.arrives('/login');
+  await shared.click(turn);
+  await shared.waitFor(`location.search.includes('by=password')`);
   await shared.fill('[name=email]', 'mei@example.com');
   await shared.fill('[name=password]', 'not my password');
   await shared.press('Enter');
@@ -180,6 +238,26 @@ test('without scripts there is still the password', async () => {
   await shared.press('Enter');
   await shared.arrives('/account');
   await shared.send('Emulation.setScriptExecutionDisabled', { value: false });
+});
+
+test('a browser without passkeys asks for the password at once', async () => {
+  const old = await chrome.newPage();
+  const source = 'delete window.PublicKeyCredential;';
+  await old.send('Page.addScriptToEvaluateOnNewDocument', { source });
+  const choices = () =>
+    old.evaluate(`{
+      const all = [...document.querySelectorAll('.card :is(button, a):not([data-peek])')];
+      all.filter((one) => one.checkVisibility()).map((one) => one.innerText);
+    }`);
+  await old.goto(at('/login'));
+  assert.deepEqual(await choices(), ['Sign in']);
+  // The admin pages take nothing else, so it says what is the matter.
+  await old.goto(at('/login?next=/admin'));
+  assert.deepEqual(await choices(), []);
+  await says(old, /can’t use passkeys/);
+  // Behind a link there is still something to choose.
+  await old.goto(/http\S+/.exec(service.run('link', 'Mei'))[0]);
+  assert.deepEqual(await choices(), ['Set a password', 'Skip for now']);
 });
 
 // An application, by the client that is certified for the standard.
@@ -220,8 +298,8 @@ test('an app is registered, and shown its secret once', async () => {
   await alicia.fill('[name=backchannel_logout_uri]', `${app.origin}/sign-out`);
   await alicia.click('[name=native]');
   await alicia.click('main form [type=submit]');
-  await alicia.waitFor(`document.querySelector('.once input')`);
-  secret = await alicia.evaluate(`document.querySelector('.once input').value`);
+  await alicia.waitFor(`document.querySelector('[readonly]')`);
+  secret = await alicia.evaluate(`document.querySelector('[readonly]').value`);
   const way = oidc.ClientSecretBasic(secret);
   // Signatures are checked, although the tokens come straight from the service.
   const execute = [oidc.allowInsecureRequests, oidc.enableNonRepudiationChecks];
@@ -235,7 +313,7 @@ test('someone signs in on the way to the app', async () => {
   const { url, finish } = await authorize();
   await mei.goto(url);
   await mei.arrives('/login');
-  await says(mei, /Sign in to The blog/);
+  await says(mei, /to continue to The blog/);
   await mei.touch(use);
   tokens = await finish(mei);
   const claims = tokens.claims();
@@ -267,7 +345,7 @@ test('someone else signs in at the app, on the same browser', async () => {
   await mei.presence(false);
   const { url, finish } = await authorize({ prompt: 'login' });
   await mei.goto(url);
-  await says(mei, /still you, Mei/);
+  await says(mei, /Confirm it’s you, Mei/);
   await mei.touch(use);
   assert.equal((await finish(mei)).claims().name, 'Alicia');
   // What Mei had there is over, and the app was told.
@@ -291,7 +369,7 @@ test('someone signs out from the app', async () => {
   });
   await mei.presence(false);
   await mei.goto(leave.href);
-  await says(mei, /Sign out of everything/);
+  await says(mei, /Sign out everywhere/);
   await mei.click('[name=all]');
   await mei.waitFor(`location.href === '${app.origin}/?state=bye'`);
   await mei.goto(at('/account'));
@@ -302,7 +380,7 @@ test('someone goes back to the app without signing in', async () => {
   const { url, finish } = await authorize();
   await mei.goto(url);
   await mei.arrives('/login');
-  await mei.click('.leave a');
+  await mei.click('.foot a');
   await assert.rejects(finish(mei), { error: 'access_denied' });
 });
 
@@ -358,6 +436,7 @@ test('someone who is turned off is out everywhere', async () => {
   const { url, finish } = await authorize();
   await mei.goto(url);
   await mei.arrives('/login');
+  await mei.click(turn);
   await mei.fill('[name=email]', 'mei@example.com');
   await mei.fill('[name=password]', password);
   await mei.press('Enter');

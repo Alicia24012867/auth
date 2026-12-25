@@ -3,7 +3,7 @@
 //! - signin.rs: signing in and out, one-time links, and the way back to an application.
 //! - account.rs: where everyone looks after how they sign in, and where.
 //! - admin.rs: people, links, groups, applications, networks and what happened.
-//! - visitor.rs: who is asking. http.rs: forms, cookies and failures. assets.rs: pictures, fonts.
+//! - visitor.rs: who is asking. http.rs: forms, cookies and failures. assets.rs: style and script.
 
 pub mod account;
 pub mod admin;
@@ -176,12 +176,12 @@ async fn guard(
         Failure::say(StatusCode::SERVICE_UNAVAILABLE, "That took too long. Please try again.")
             .into_response()
     });
-    if let Some(Trouble(message)) = answer.extensions_mut().remove() {
+    if let Some(trouble) = answer.extensions_mut().remove::<Trouble>() {
         let status = answer.status();
         answer = if visitor.wants_json {
-            (status, Json(json!({ "error": message }))).into_response()
+            (status, Json(trouble)).into_response()
         } else {
-            (status, pages::trouble(&message).show(&auth.config)).into_response()
+            (status, pages::trouble(&trouble.error).show(&auth.config)).into_response()
         };
     } else if visitor.wants_json && answer.status() == StatusCode::SEE_OTHER {
         // A script asked, which takes the person there itself.
@@ -220,5 +220,4 @@ const PERMISSIONS: &str = "publickey-credentials-create=(self), publickey-creden
     clipboard-write=(self), camera=(), microphone=(), geolocation=(), payment=(), usb=()";
 
 const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; \
-    img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; \
-    base-uri 'none'";
+    img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'";

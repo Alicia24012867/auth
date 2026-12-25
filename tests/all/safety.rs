@@ -36,21 +36,26 @@ async fn every_answer_tells_browsers_to_be_careful() {
     admin.send("/account/password", &password).await.goes_to("/account");
     register(&site, "blog", true);
     let person = format!("/admin/people/{}", alicia.id);
-    let letter = site.letter(&alicia);
+    let link = site.link(&alicia);
     for path in [
         "/account",
+        "/account/password",
         "/welcome",
         "/admin",
         "/admin/activity",
         "/admin/networks",
         "/admin/people/new",
+        "/admin/groups/new",
+        "/admin/apps",
         "/admin/apps/new",
         "/admin/apps/blog",
+        "/admin/apps/blog/edit",
         "/login?again=1",
         "/signed-out",
         "/session/end",
         &person,
-        &letter,
+        &format!("{person}/edit"),
+        &link,
     ] {
         let page = admin.open(path).await;
         page.says(200, "</html>");
@@ -75,7 +80,8 @@ async fn what_people_write_stays_text() {
     let page = admin.open("/admin").await;
     page.says(200, "&lt;img src=x onerror=alert(1)&gt;&quot;");
     assert!(!page.text.contains("<img src=x"));
-    let page = admin.open("/login?next=%22%3E%3Cscript%3E&email=%22%3E%3Cscript%3E&again=1").await;
+    let asked = "/login?next=%22%3E%3Cscript%3E&email=%22%3E%3Cscript%3E";
+    let page = site.browser().open(asked).await;
     page.says(200, "&quot;&gt;&lt;script&gt;");
     assert!(!page.text.contains("\"><script>"));
 }
@@ -164,10 +170,6 @@ async fn files_stay_in_the_browser_until_they_change() {
     let file = get(&style, &[]).await;
     assert_eq!(file.header("cache-control"), "public, max-age=31536000, immutable");
     assert_eq!(file.header("content-type"), "text/css; charset=utf-8");
-    // The files it loads have lasting addresses as well.
-    let font = file.between("url('", "')").to_owned();
-    assert!(font.starts_with("/static/fonts/") && font.contains("?v="), "{font}");
-    assert_eq!(get(&font, &[]).await.header("content-type"), "font/woff2");
 
     let plain = get("/static/style.css", &[]).await;
     assert_eq!(plain.header("cache-control"), "no-cache");

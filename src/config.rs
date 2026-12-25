@@ -83,11 +83,6 @@ impl Config {
         self.issuer.starts_with("https:")
     }
 
-    /// The name on every page: that of the domain, whose apps all sign people in here.
-    pub fn brand(&self) -> &str {
-        self.rp_name.split('.').next().unwrap_or(&self.rp_name)
-    }
-
     pub fn url(&self, path: &str) -> String {
         format!("{}{path}", self.issuer)
     }

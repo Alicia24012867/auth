@@ -3,7 +3,7 @@
 mod account;
 mod admin;
 mod apps;
-mod letters;
+mod links;
 mod networks;
 mod safety;
 mod sign_in;

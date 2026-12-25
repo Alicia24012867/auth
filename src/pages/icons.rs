@@ -1,10 +1,10 @@
 //! Small drawings, all by one pen: 24 by 24, with a line 1.7 wide.
 
-use maud::{Html, html};
+use maud::Html;
 
 macro_rules! icons {
-    ($($(#[$doc:meta])* $name:ident = $path:literal;)*) => {
-        $($(#[$doc])* pub const $name: Html = Html::from_already_escaped_const(concat!(
+    ($($name:ident = $path:literal;)*) => {
+        $(pub const $name: Html = Html::from_already_escaped_const(concat!(
             r#"<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" "#,
             r#"stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" "#,
             r#"aria-hidden="true"><path d=""#, $path, r#""/></svg>"#,
@@ -13,34 +13,17 @@ macro_rules! icons {
 }
 
 icons! {
-    KEY = "M11.5 12.5a4.5 4.5 0 1 1-6.36 6.36 4.5 4.5 0 0 1 6.36-6.36ZM11.5 12.5 20 4m-3.6 3.6 2.9 2.9m-5.7-.1 2 2";
-    MAIL = "M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM4 7l8 6 8-6";
-    LOCK = "M7.5 10.5V8a4.5 4.5 0 0 1 9 0v2.5M6.5 10.5h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2ZM12 14.4v2.2";
+    ADD = "M12 5v14m-7-7h14";
+    BACK = "M19.5 12h-15M10 6.5 4.5 12l5.5 5.5";
+    COMPUTER = "M6.3 5h11.4a1.8 1.8 0 0 1 1.8 1.8v8.7h-15V6.8A1.8 1.8 0 0 1 6.3 5ZM2.5 19h19";
     EYE = "M2.8 12S6.3 5.8 12 5.8 21.2 12 21.2 12 17.7 18.2 12 18.2 2.8 12 2.8 12ZM12 14.8a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6Z";
-    PHONE = "M8.5 3.5h7a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2ZM11 17.6h2";
-    LAPTOP = "M6 5.5h12a1.5 1.5 0 0 1 1.5 1.5v8.5h-15V7A1.5 1.5 0 0 1 6 5.5ZM2.5 18.5h19";
-    PLUS = "M12 5.5v13M5.5 12h13";
-    NEXT = "m9.5 6 6 6-6 6";
-    BACK = "m14.5 6-6 6 6 6";
-    LEAVE = "M13.5 4.5H7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h6.5M10.5 12h10M17 8.5l3.5 3.5-3.5 3.5";
-    CHECK = "m5 12.5 4.5 4.5L19 7.5";
-    WARNING = "M12 4 2.9 19.5h18.2ZM12 10v4.2M12 16.9v.01";
-    CLOCK = "M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17ZM12 7.5V12l3 2";
-    CLOUD = "M7 18.5a4.3 4.3 0 0 1-.6-8.55 5.8 5.8 0 0 1 11.1-1.2A4.9 4.9 0 0 1 17 18.5Z";
-    PERSON = "M12 11.5a3.8 3.8 0 1 0 0-7.6 3.8 3.8 0 0 0 0 7.6ZM4.8 20a7.2 7.2 0 0 1 14.4 0";
-    /// An app is a door of its own.
-    DOOR = "M6 20.5V10a6 6 0 0 1 12 0v10.5M3.8 20.5h16.4M14.8 13.4v.01";
-    SWITCH = "M12 3.5v8M7 6.4a7.5 7.5 0 1 0 10 0";
-}
-
-/// The plate around the keyhole of the painted door.
-pub fn star() -> Html {
-    html! {
-        svg.icon viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
-            stroke-linejoin="round" aria-hidden="true" {
-            path d="M10.98 3.95Q12 2 13.02 3.95L14.67 7.08Q15.23 8.15 16.43 8.35L19.91 8.95Q22.08 9.32 20.55 10.9L18.08 13.43Q17.23 14.3 17.4 15.5L17.91 19Q18.23 21.18 16.26 20.2L13.09 18.64Q12 18.1 10.91 18.64L7.74 20.2Q5.77 21.18 6.09 19L6.6 15.5Q6.77 14.3 5.92 13.43L3.45 10.9Q1.92 9.32 4.09 8.95L7.57 8.35Q8.77 8.15 9.33 7.08Z" {}
-            path d="M12 9.3a2 2 0 0 1 1 3.75l.6 3.15h-3.2l.6-3.15a2 2 0 0 1 1-3.75Z"
-                fill="currentColor" stroke="none" {}
-        }
-    }
+    LINK = "M10.3 13.7a3.9 3.9 0 0 0 5.5 0l3.1-3.1a3.9 3.9 0 0 0-5.5-5.5l-1.2 1.2m1.5 4a3.9 3.9 0 0 0-5.5 0l-3.1 3.1a3.9 3.9 0 0 0 5.5 5.5l1.2-1.2";
+    ON = "M4.5 12h15M14 6.5l5.5 5.5-5.5 5.5";
+    PASSKEY = "M5 14.5V12a7 7 0 0 1 14 0v1.2c0 1.5-.1 2.9-.4 4.3M8.5 18.8c.4-1.5.5-3 .5-4.6V12a3 3 0 0 1 6 0v1.8c0 2.2-.3 4.3-.9 6.3M12 12v2.2c0 2.3-.3 4.4-1 6.5";
+    PASSWORD = "M5.5 7h13A2.5 2.5 0 0 1 21 9.5v5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 14.5v-5A2.5 2.5 0 0 1 5.5 7Zm2.3 5h.01M12 12h.01m4.19 0h.01";
+    PERSON = "M12 12a3.7 3.7 0 1 0 0-7.4 3.7 3.7 0 0 0 0 7.4Zm-7.3 7.6c.6-2.9 3.5-4.6 7.3-4.6s6.7 1.7 7.3 4.6";
+    PHONE = "M9 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm2 14.8h2";
+    SIGN_OUT = "M13.5 4.5h-7v15h7M10.5 12h10.3m-3.6-3.6 3.6 3.6-3.6 3.6";
+    START = "M4 11.3 12 4.7l8 6.6M6.3 9.7v9.6h11.4V9.7";
+    STAY = "M5 12.8 9.6 17.3 19 7";
 }

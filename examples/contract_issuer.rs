@@ -150,7 +150,7 @@ fn register(auth: &Service, site: &str) -> Result<()> {
     })
 }
 
-/// A device that remembers `person`, as a letter or a passkey would leave it.
+/// A device that remembers `person`, as a link or a passkey would leave it.
 fn remember(auth: &Service, person: &Person, role: &str) -> Result<String> {
     let id = format!("contract-{role}-{}", secrets::random(9));
     let secret = secrets::random(32);

@@ -3,10 +3,8 @@ name: Deploy auth.nymphilia.com
 on:
   push:
     branches: [main]
-    # The image holds neither of these, so a change to them alone doesn't restart the service.
-    paths-ignore:
-      - '**.md'
-      - art/**
+    # The image holds none of these, so a change to them alone doesn't restart the service.
+    paths-ignore: ['**.md']
   pull_request:
     branches: [main]
   workflow_dispatch:

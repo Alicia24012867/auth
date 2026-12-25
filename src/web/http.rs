@@ -8,6 +8,7 @@ use axum::{
     http::{HeaderValue, StatusCode, header, request::Parts},
     response::{IntoResponse, Response},
 };
+use serde::Serialize;
 use serde_json::Value;
 
 use super::visitor::cookie_name;
@@ -18,6 +19,8 @@ use crate::{config::Config, devices::Keep};
 pub enum Failure {
     /// Something to tell the person.
     Say(StatusCode, String),
+    /// What is wrong with one field of a form, by its name.
+    Field(&'static str, String),
     /// They are sent elsewhere, such as to sign in first.
     Go(String),
     /// Something is wrong with the service itself. The log says what, the page doesn't.
@@ -48,22 +51,27 @@ pub type Answer = Result<Response, Failure>;
 
 /// Left on an answer for the outermost layer (web/mod.rs), which knows whether to put it on a page
 /// or hand it to a script.
-#[derive(Clone)]
-pub struct Trouble(pub String);
+#[derive(Clone, Serialize)]
+pub struct Trouble {
+    pub error: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub field: Option<&'static str>,
+}
 
 impl IntoResponse for Failure {
     fn into_response(self) -> Response {
-        let (status, message) = match self {
+        let (status, field, error) = match self {
             Failure::Go(place) => return go(&place),
-            Failure::Say(status, message) => (status, message),
+            Failure::Say(status, message) => (status, None, message),
+            Failure::Field(name, message) => (StatusCode::BAD_REQUEST, Some(name), message),
             Failure::Broken(error) => {
                 eprintln!("error: {error:?}");
                 let message = "Something went wrong here. Please try again.";
-                (StatusCode::INTERNAL_SERVER_ERROR, message.into())
+                (StatusCode::INTERNAL_SERVER_ERROR, None, message.into())
             }
         };
         let mut answer = status.into_response();
-        answer.extensions_mut().insert(Trouble(message));
+        answer.extensions_mut().insert(Trouble { error, field });
         answer
     }
 }
