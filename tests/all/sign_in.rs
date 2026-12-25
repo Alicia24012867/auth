@@ -1,7 +1,7 @@
 //! Signing in with a passkey or a password, and signing out.
 
 use auth::{
-    db::{DAY, HOUR},
+    db::{DAY, HOUR, MINUTE},
     people::Person,
 };
 use serde_json::json;
@@ -242,23 +242,76 @@ async fn no_one_gets_to_try_many_passwords() {
 #[tokio::test]
 async fn the_admin_pages_want_a_passkey_from_today() {
     let site = Site::start().await;
-    let (_, browser) = site.with_password("Alicia", &["admin"], "a@example.com").await;
+    let (_, browser) = site.with_passkey("Alicia", &["admin"]).await;
     let ask = "/login?next=%2Fadmin";
-    browser.open("/account").await.says(200, "Alicia");
-    browser.open("/admin").await.goes_to(ask);
-    browser.submit("/admin/people", &[("name", "Mallory")]).await.goes_to(ask);
-    let page = browser.open(ask).await;
-    page.says(200, "Admin pages ask for a passkey every 12 hours.");
-    assert!(!page.text.contains("type=\"password\""));
-
-    browser.make_passkey("/account/passkeys").await.goes_to("/account");
-    browser.open("/admin").await.goes_to(ask);
-    browser.use_passkey("/admin").await.goes_to("/admin");
     browser.open("/admin").await.says(200, "People");
     browser.open(ask).await.goes_to("/admin");
     site.later(12 * HOUR);
     assert_eq!(browser.is().await.as_deref(), Some("Alicia"));
     browser.open("/admin").await.goes_to(ask);
+    browser.submit("/admin/people", &[("name", "Mallory")]).await.goes_to(ask);
+    let page = browser.open(ask).await;
+    page.says(200, "Admin pages ask for a passkey every 12 hours.");
+    assert!(!page.text.contains("type=\"password\""));
+    browser.use_passkey("/admin").await.goes_to("/admin");
+    browser.open("/admin").await.says(200, "People");
+}
+
+#[tokio::test]
+async fn an_administrators_password_leads_to_no_passkey() {
+    let site = Site::start().await;
+    let (alicia, owner) = site.with_passkey("Alicia", &["admin"]).await;
+    let password = [("email", "a@example.com"), ("password", PASSWORD)];
+    owner.send("/account/password", &password).await.goes_to("/account");
+
+    // Someone who knows the password and has nothing else.
+    let thief = site.browser();
+    let again = "/login?again=1&next=%2Faccount";
+    let new = [("email", "thief@example.com"), ("password", "a boat of paper on the canal")];
+    let key = format!("/account/passkeys/{}/delete", owner.keys.borrow()[0].id());
+    // Not even right after showing it, however often.
+    for _ in 0..2 {
+        thief.use_password("a@example.com", PASSWORD).await.goes_to("/account");
+        assert_eq!(thief.is().await.as_deref(), Some("Alicia"));
+        thief.make_passkey("/account/passkeys").await.goes_to(again);
+        thief.send("/account/password", &new).await.goes_to(&format!("{again}%2Fpassword"));
+        for deed in ["/account/password/delete", &key] {
+            thief.submit(deed, &[]).await.goes_to(again);
+        }
+        thief.open("/admin").await.goes_to("/login?next=%2Fadmin");
+    }
+    let page = thief.open(again).await;
+    page.says(200, "Confirm it’s you, Alicia").says(200, "Use your passkey");
+    assert!(!page.text.contains("type=\"password\"") && !page.text.contains("Ask for a link"));
+    let now = site.find(&alicia);
+    assert_eq!((now.passkeys, now.email.as_deref()), (1, Some("a@example.com")));
+
+    // The owner shows the passkey, and may.
+    site.later(15 * MINUTE);
+    owner.make_passkey("/account/passkeys").await.goes_to(again);
+    owner.use_passkey("/account").await.goes_to("/account");
+    owner.make_passkey("/account/passkeys").await.goes_to("/account");
+    assert_eq!(site.find(&alicia).passkeys, 2);
+}
+
+#[tokio::test]
+async fn a_new_administrator_gets_a_passkey_by_link() {
+    let site = Site::start().await;
+    let (_, admin) = site.with_passkey("Alicia", &["admin"]).await;
+    let (mei, browser) = site.with_password("Mei", &[], "mei@example.com").await;
+    site.sql("INSERT INTO memberships (person_id, group_name) VALUES (?, 'admin')", &[&mei.id]);
+
+    let ask = "/login?next=%2Fadmin";
+    browser.open("/admin").await.goes_to(ask);
+    browser.open(ask).await.says(200, "No passkey yet? Ask for a link.");
+    browser.open("/account").await.says(200, "No passkey yet").says(200, "ask for a new link");
+    admin.open("/admin").await.says(200, "no passkey yet");
+    let page = admin.open(&format!("/admin/people/{}", mei.id)).await;
+    page.says(200, "They need one to create a passkey");
+
+    let link = site.link(&mei);
+    browser.make_passkey(&format!("{link}/passkey")).await.goes_to("/welcome");
+    browser.open("/admin").await.says(200, "People");
 }
 
 #[tokio::test]

@@ -66,8 +66,9 @@ pub fn account(
 ) -> Page {
     let SignedIn { person, device } = here;
     let has_password = person.has_password();
-    // Without a passkey or a password, there is nothing to show who they are with once more.
-    let can_add = device.is_fresh() || person.has_key();
+    // Otherwise there is nothing to show who they are with once more.
+    let can_add = here.is_fresh() || person.can_confirm();
+    let nothing = if has_password { "No passkey yet" } else { "No passkey and no password yet" };
     let add_passkey = parts::Passkey {
         label: "Add a passkey",
         makes: true,
@@ -87,7 +88,7 @@ pub fn account(
                         (row(does("/account/password", "Add a password")).icon(icons::ADD))
                     }
                 } @else {
-                    (row("No passkey and no password yet")
+                    (row(nothing)
                         .icon(icons::LINK)
                         .about("To add one, ask for a new link: it shows that it’s you."))
                 }

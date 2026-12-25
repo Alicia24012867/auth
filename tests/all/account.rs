@@ -67,8 +67,9 @@ async fn no_one_removes_their_only_way_in() {
     let password = [("email", "alicia@example.com"), ("password", PASSWORD)];
     admin.send("/account/password", &password).await.goes_to("/account");
     let last = admin.keys.borrow()[0].id();
-    admin.submit(&format!("/account/passkeys/{last}/delete"), &[]).await.says(409, only);
-    admin.submit(&format!("/admin/passkeys/{last}/delete"), &[]).await.says(409, "only passkey");
+    let last_one = "This is your only passkey.";
+    admin.submit(&format!("/account/passkeys/{last}/delete"), &[]).await.says(409, last_one);
+    admin.submit(&format!("/admin/passkeys/{last}/delete"), &[]).await.says(409, last_one);
     admin.submit("/account/password/delete", &[]).await.goes_to("/account");
     admin.use_password("alicia@example.com", PASSWORD).await.says(401, "belong together");
 }

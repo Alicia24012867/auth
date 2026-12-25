@@ -118,6 +118,8 @@ fn sign_in_form(
         (None, Some(person)) => person.has_password() && person.passkeys == 0,
         (None, None) => visitor.known.is_some(),
     };
+    // Before a change to how they sign in, too, an administrator shows a passkey.
+    let only_passkey = admin || (request.is_none() && again.is_some_and(Person::is_admin));
     let page = pages::signin::sign_in(
         &auth.config,
         &SignIn {
@@ -125,9 +127,10 @@ fn sign_in_form(
             next,
             again,
             admin,
+            only_passkey,
             network: network.map(|person| person.name),
             cancel: request.as_ref().map(|request| request.cancelled(auth)),
-            password: !admin && (password || trouble.is_some()),
+            password: password || trouble.is_some(),
             email: email.unwrap_or_default(),
             trouble,
         },
@@ -355,6 +358,15 @@ async fn link_passkey(
     Ok(welcome_in(&auth, &visitor, &person, Proof::Passkey, true, go("/welcome"))?)
 }
 
+/// A link makes a passkey for an administrator and nothing else, since nothing else opens the admin
+/// pages. With the passkey, they can set a password as well.
+fn no_administrator(person: &Person) -> Result<(), Failure> {
+    if !person.is_admin() {
+        return Ok(());
+    }
+    Err(Failure::say(StatusCode::FORBIDDEN, "An administrator needs a passkey."))
+}
+
 async fn link_password(
     State(auth): State<Auth>,
     visitor: Visitor,
@@ -362,6 +374,7 @@ async fn link_password(
     Form(form): Form,
 ) -> Answer {
     let (link, person) = open_link(&auth, &token)?;
+    no_administrator(&person)?;
     account::save_password(&auth, &visitor, &person, &form, Some(&link)).await?;
     Ok(welcome_in(&auth, &visitor, &person, Proof::Password, true, go("/welcome"))?)
 }
@@ -373,10 +386,7 @@ async fn link_device(
     Path(token): Path<String>,
 ) -> Answer {
     let (link, person) = open_link(&auth, &token)?;
-    if person.is_admin() {
-        let message = "An administrator needs a passkey or a password.";
-        return Err(Failure::say(StatusCode::FORBIDDEN, message));
-    }
+    no_administrator(&person)?;
     auth.db.attempt(|db| spend(db, &link))?;
     note(&auth, &visitor, &person, "link")?;
     Ok(welcome_in(&auth, &visitor, &person, Proof::Link, true, go("/welcome"))?)

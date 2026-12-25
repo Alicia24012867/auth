@@ -65,6 +65,12 @@ impl Person {
         self.password_at.is_some() && self.email.is_some()
     }
 
+    /// Whether they can show, without a new link, that it is them who changes how they sign in.
+    /// See `SignedIn::is_fresh`.
+    pub fn can_confirm(&self) -> bool {
+        self.passkeys > 0 || (self.has_password() && !self.is_admin())
+    }
+
     /// What applications may learn about someone, by the scopes they asked for.
     pub fn claims(&self, scope: &str) -> Value {
         let mut claims = json!({ "sub": self.id });

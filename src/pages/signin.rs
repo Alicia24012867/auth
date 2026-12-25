@@ -25,8 +25,10 @@ pub struct SignIn<'a> {
     pub next: &'a str,
     /// Who is signed in already, and has to show it once more.
     pub again: Option<&'a Person>,
-    /// They are on their way to the admin pages, which take only a passkey.
+    /// They are on their way to the admin pages.
     pub admin: bool,
+    /// Nothing else will do, there or before a change to how an administrator signs in.
+    pub only_passkey: bool,
     /// Whom the network they come from signs in.
     pub network: Option<String>,
     /// The way back to the application without signing in.
@@ -92,8 +94,8 @@ fn by_themselves(ask: &SignIn) -> Html {
         ask.again.is_none_or(|person| this(person) || !other(person))
     };
     let has_passkey = |person: &Person| person.passkeys > 0;
-    let passkey = ask.admin || has(has_passkey, Person::has_password);
-    let password = !ask.admin && has(Person::has_password, has_passkey);
+    let passkey = ask.only_passkey || has(has_passkey, Person::has_password);
+    let password = !ask.only_passkey && has(Person::has_password, has_passkey);
     let form = password && (ask.password || !passkey);
 
     let use_passkey = Passkey {
@@ -111,7 +113,7 @@ fn by_themselves(ask: &SignIn) -> Html {
                     (row(use_passkey).icon(icons::PASSKEY).about(PASSKEY))
                     @if password { (row(use_password).icon(icons::PASSWORD).about(whose)) }
                 }
-                @if !password { noscript { "Passkeys need JavaScript, which is turned off here." } }
+                @if !password { (needs_script()) }
                 (status(None))
             }
         }
@@ -143,8 +145,10 @@ fn by_themselves(ask: &SignIn) -> Html {
 fn otherwise(ask: &SignIn) -> Html {
     let back = ask.cancel.as_ref().zip(ask.app);
     html! {
-        @if ask.admin {
-            p { "No passkey yet? " a href="/account" { "Add one to your account" } "." }
+        @if ask.only_passkey {
+            @if ask.again.is_none_or(|person| person.passkeys == 0) {
+                p { "No passkey yet? Ask for a link." }
+            }
         } @else if ask.again.is_none() {
             p { "New here, or can’t sign in? Ask for a link." }
         }
@@ -154,6 +158,11 @@ fn otherwise(ask: &SignIn) -> Html {
             a href="/account" { "Back to your account" }
         }
     }
+}
+
+/// Where there is no way but a passkey.
+fn needs_script() -> Html {
+    html! { noscript { "Passkeys need JavaScript, which is turned off here." } }
 }
 
 /// The page behind a one-time link. `here` is who is signed in on this browser already.
@@ -169,8 +178,14 @@ pub fn join(
     let passkey =
         Passkey { label: "Create a passkey", makes: true, at: &at("passkey"), next: None };
     let set_password = turn("password", "whole act", "?by=password", "Set a password");
+    // An administrator needs a passkey, and can set a password once they have it.
+    let admin = person.is_admin();
+    let password = password && !admin;
     let line = html! {
-        p { "Choose how you’ll sign in to " (config.rp_name) "." }
+        p {
+            @if admin { "You’ll sign in to " (config.rp_name) " with a passkey." }
+            @else { "Choose how you’ll sign in to " (config.rp_name) "." }
+        }
         @if let Some(other) = here.filter(|here| here.id != person.id) {
             p { (other.name) " is signed in here, and will be signed out." }
         }
@@ -179,27 +194,29 @@ pub fn join(
         div #ways data-way hidden[password] {
             ul.rows {
                 (row(passkey).icon(icons::PASSKEY).about(PASSKEY))
-                (row(set_password).icon(icons::PASSWORD).about(PASSWORD))
-                // An administrator needs one of the two.
-                @if !person.is_admin() {
+                @if !admin {
+                    (row(set_password).icon(icons::PASSWORD).about(PASSWORD))
                     (row(does_now(&at("device"), "Skip for now"))
                         .icon(icons::ON)
                         .about("Only this device stays signed in"))
                 }
             }
+            @if admin { (needs_script()) }
             (status(None))
         }
-        form #password method="post" action=(at("password")) data-send data-way hidden[!password] {
-            (Credentials {
-                email: person.email.as_deref().unwrap_or_default(),
-                known: false,
-                new: true,
-                focus: password,
-                trouble: None,
-            })
-            div.actions {
-                button.filled type="submit" data-busy="Saving…" { "Save" }
-                (turn("ways", "text", "?by=other", "Try another way"))
+        @if !admin {
+            form #password method="post" action=(at("password")) data-send data-way hidden[!password] {
+                (Credentials {
+                    email: person.email.as_deref().unwrap_or_default(),
+                    known: false,
+                    new: true,
+                    focus: password,
+                    trouble: None,
+                })
+                div.actions {
+                    button.filled type="submit" data-busy="Saving…" { "Save" }
+                    (turn("ways", "text", "?by=other", "Try another way"))
+                }
             }
         }
     };
@@ -210,8 +227,8 @@ pub fn join(
 pub fn welcome(config: &Config, here: &SignedIn) -> Page {
     let SignedIn { person, device } = here;
     // What they can still add while it is certain that it is them.
-    let passkey = device.is_fresh() && person.passkeys == 0;
-    let password = device.is_fresh() && !person.has_password();
+    let passkey = here.is_fresh() && person.passkeys == 0;
+    let password = here.is_fresh() && !person.has_password();
     let make_passkey = Passkey {
         label: "Create a passkey",
         makes: true,
