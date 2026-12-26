@@ -116,9 +116,9 @@ pub fn account(
     let about = [person.email.clone().unwrap_or_default(), labels(&person.groups, groups)];
     let about = about.into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(DOT);
     let sign_out = html! {
-        form method="post" action="/logout" { button.tonal type="submit" { "Sign out" } }
+        form method="post" action="/logout" { button.text type="submit" { "Sign out" } }
     };
-    let title = title(&person.name).person().line(about).action(sign_out);
+    let title = title(&person.name).line(about).action(sign_out);
     let one_way = passkeys.len() + usize::from(has_password) == 1;
     let keep_two = if one_way { "Keep two ways, in case you lose one." } else { "" };
     let body = html! {

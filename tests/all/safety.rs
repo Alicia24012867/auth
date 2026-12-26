@@ -20,7 +20,9 @@ fn is_careful(path: &str, page: &Page) {
         assert_eq!(page.header(name), value, "{name} of {path}");
     }
     let policy = page.header("content-security-policy");
-    assert!(policy.starts_with("default-src 'none'; script-src 'self'; style-src 'self';"));
+    assert!(policy.starts_with(
+        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self';"
+    ));
     assert!(policy.contains("frame-ancestors 'none'") && !policy.contains("unsafe"), "{policy}");
     // Nothing in a page needs an exception to that.
     for inline in ["<style", " style=", "<script>", "javascript:", " onclick=", " onload="] {
@@ -171,6 +173,11 @@ async fn files_stay_in_the_browser_until_they_change() {
     let file = get(&style, &[]).await;
     assert_eq!(file.header("cache-control"), "public, max-age=31536000, immutable");
     assert_eq!(file.header("content-type"), "text/css; charset=utf-8");
+
+    let font = format!("/static/{}", file.between("url('", "')"));
+    let loaded = get(&font, &[]).await;
+    assert_eq!(loaded.header("cache-control"), "public, max-age=31536000, immutable");
+    assert_eq!(loaded.header("content-type"), "font/woff2");
 
     let plain = get("/static/style.css", &[]).await;
     assert_eq!(plain.header("cache-control"), "no-cache");

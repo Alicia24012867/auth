@@ -1,24 +1,31 @@
-/* Every page is one column of three things: a title, lists whose lines do something, and a card for a
-   form. White on a light ground, one blue, and at most one filled button: plain and calm, in the
-   manner of Google's account pages. No pictures, no fonts of its own, and nothing that moves. By day
-   or by night, as the system is set. */
+/* Every page is one column in the colours of nymphilia.com: titles in Playfair Display italic,
+   rows between hairlines on a plain page, and before signing in one card on pale sky. No pictures,
+   no motion, no logo. By day or by night, as the system is set. */
+@font-face {
+  font-family: 'Playfair Display';
+  font-style: italic;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('playfair-italic.woff2') format('woff2');
+}
+
 :root {
-  --ground: #eff4fa;
-  --card: #fff;
-  /* A line of a list on a card. */
-  --tile: #f1f5fb;
-  --ink: #1d2127;
-  --soft: #525b66;
-  --blue: #1c64b4;
-  --blue-over: #17569c;
-  --on-blue: #fff;
-  --tint: #d7e6f8;
-  --tint-over: #c8dcf4;
-  --on-tint: #164a86;
-  /* Under the pointer: on a tint, and on white. */
-  --over: #1c64b412;
-  --over-card: #1c64b40a;
-  --line: #76808c;
+  --page: #fff;
+  --sky: #edf6ff;
+  --surface: #fff;
+  --ink: #293b52;
+  --heading: #203b58;
+  --soft: #566c83;
+  --hair: #e7eef5;
+  --blue: #226cb7;
+  --fill: #2977c6;
+  --fill-over: #2268af;
+  --on-fill: #fff;
+  /* Calm blue-grey border, at least 3:1 against its ground. */
+  --line: #7e93a8;
+  --ring: #2977c638;
+  --over: #226cb70f;
+  --shadow: #2047750d;
   --bad: #b3261e;
   --column: 640px;
   --gutter: 24px;
@@ -34,15 +41,15 @@
     Arial,
     sans-serif;
   color: var(--ink);
-  background: var(--ground);
+  background: var(--page);
   -webkit-font-smoothing: antialiased;
   /* Safari on phones enlarges the text of wide blocks otherwise, some and not others. */
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
 }
-/* Between the bars of a phone's browser. When a link starts Safari, its svh counts the strip above the
-   page as well, but never its dvh. */
+/* Between the bars of a phone's browser. When a link starts Safari, its svh counts the strip above
+   the page as well, but never its dvh. */
 @supports (height: 1dvh) {
   :root {
     --high: min(1svh, 1dvh);
@@ -50,20 +57,21 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --ground: #1b1e23;
-    --card: #0f1114;
-    --tile: #1b1f26;
-    --ink: #e2e5ea;
-    --soft: #aab2bd;
-    --blue: #9ccaf7;
-    --blue-over: #b9dafa;
-    --on-blue: #0c2b4d;
-    --tint: #293a50;
-    --tint-over: #334860;
-    --on-tint: #c4defb;
-    --over: #9ccaf717;
-    --over-card: #9ccaf70f;
-    --line: #868e99;
+    --page: #111e33;
+    --sky: #111e33;
+    --surface: #1a2b49;
+    --ink: #c6d7e8;
+    --heading: #dceafa;
+    --soft: #93abc2;
+    --hair: #2b3e5d;
+    --blue: #95cafa;
+    --fill: #95cafa;
+    --fill-over: #b8ddff;
+    --on-fill: #14233d;
+    --line: #637c9a;
+    --ring: #95cafa40;
+    --over: #95cafa14;
+    --shadow: #050c184d;
     --bad: #f2b8b5;
   }
 }
@@ -89,15 +97,27 @@ fieldset {
   list-style: none;
 }
 h1 {
-  font-size: 2rem;
-  font-weight: 400;
-  line-height: 2.5rem;
+  font-family: 'Playfair Display', Georgia, 'Songti SC', serif;
+  font-size: clamp(1.875rem, 3vw, 2.5rem);
+  font-style: italic;
+  font-weight: 450;
+  line-height: 1.2;
+  color: var(--heading);
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
 h2 {
-  font-size: 1rem;
+  margin-bottom: 10px;
+  font-size: 0.875rem;
   font-weight: 500;
+  line-height: 1.25rem;
+  color: var(--soft);
+}
+h2 + p {
+  margin: -6px 0 12px;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--soft);
 }
 p {
   text-wrap: pretty;
@@ -126,32 +146,27 @@ code {
 .icon {
   display: block;
   flex: none;
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
 }
 
-/* The one thing to do is filled. What else a page is for is tinted, and all the rest a word. */
+/* At most one filled button per page; all the rest are words in blue. */
 .filled,
-.tonal,
 .text {
   position: relative;
   flex: none;
-  padding: 10px 24px;
+  padding: 11px 22px;
   border: 0;
-  border-radius: 20px;
+  border-radius: 8px;
   font: inherit;
   font-size: 0.875rem;
   font-weight: 500;
   line-height: 1.25rem;
   text-align: center;
   white-space: nowrap;
-  color: var(--on-blue);
-  background: var(--blue);
+  color: var(--on-fill);
+  background: var(--fill);
   cursor: pointer;
-}
-.tonal {
-  color: var(--on-tint);
-  background: var(--tint);
 }
 .text {
   padding-inline: 12px;
@@ -160,17 +175,16 @@ code {
 }
 /* As large as a finger. */
 .filled::after,
-.tonal::after,
 .text::after {
   position: absolute;
-  inset: -4px 0;
+  inset: -2px 0;
   content: '';
 }
 button:disabled {
   cursor: default;
 }
 /* Holding a finger on it longer selects no words. */
-:is(.filled, .tonal, .text, .act) {
+:is(.filled, .text, .act) {
   -webkit-user-select: none;
   user-select: none;
 }
@@ -185,25 +199,18 @@ button:disabled {
   padding-top: 24px;
 }
 
-/* A list: its lines are a hair apart, and rounded together. */
+/* Lists: rows between hairlines, flush with the title. */
 .rows {
-  display: grid;
-  gap: 2px;
-  overflow: hidden;
-  border-radius: 20px;
+  border-top: 1px solid var(--hair);
 }
 .rows li {
   position: relative;
   display: flex;
-  gap: 16px;
+  gap: 14px;
   align-items: center;
   min-height: 56px;
-  padding: 14px 20px;
-  background: var(--card);
-  border-radius: 4px;
-}
-.card .rows li {
-  background: var(--tile);
+  padding: 14px 0;
+  border-bottom: 1px solid var(--hair);
 }
 .rows li > div {
   flex: 1;
@@ -214,7 +221,8 @@ button:disabled {
   display: none;
 }
 .about,
-.rows li > :is(span, time) {
+.rows li > :is(span, time),
+.rows small {
   font-size: 0.875rem;
   line-height: 1.25rem;
   text-wrap: pretty;
@@ -226,36 +234,14 @@ button:disabled {
   text-align: right;
 }
 /* A word in blue has room around it, and still ends in line with the rest. */
-.rows .text {
+.rows .text,
+.title .text {
   margin-right: -12px;
 }
-/* As wide as the letter of a name, so that all words stand in line. */
 .rows .icon {
-  width: 40px;
-  height: 40px;
-  padding: 8px;
-  margin: -6px 0;
   color: var(--blue);
 }
-.avatar {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  font-size: 1.125rem;
-  font-weight: 500;
-  color: var(--on-tint);
-  background: var(--tint);
-}
-.rows li > .avatar {
-  max-width: none;
-  margin: -6px 0;
-  font-size: 1.125rem;
-  color: var(--on-tint);
-}
-/* A name that does something, wherever on its line it is pressed. */
+/* A row that does something, wherever on its line it is pressed. */
 .whole {
   padding: 0;
   border: 0;
@@ -267,33 +253,23 @@ button:disabled {
 }
 .whole::before {
   position: absolute;
-  inset: 0;
+  inset: 0 -12px;
+  border-radius: 8px;
   content: '';
 }
 .whole:focus-visible {
   outline: 0;
 }
 .whole:focus-visible::before {
-  border-radius: 4px;
   outline: 2px solid var(--blue);
   outline-offset: -2px;
 }
-.rows li:first-child .whole:focus-visible::before {
-  border-top-left-radius: 20px;
-  border-top-right-radius: 20px;
-}
-.rows li:last-child .whole:focus-visible::before {
-  border-bottom-right-radius: 20px;
-  border-bottom-left-radius: 20px;
-}
-/* A line that is there only to do something says so in blue, like every other word that does. On a
-   card, where all of them do, it doesn't need to. */
 .act {
   font-weight: 500;
   color: var(--blue);
 }
-.card .act {
-  color: inherit;
+.outside .act {
+  color: var(--heading);
 }
 .danger,
 .sure {
@@ -310,50 +286,35 @@ button:disabled {
   }
 }
 
-/* The name of a field lies in it until something else does, and then in its outline. */
+/* Fields: label above, calm border, clear blue focus ring. */
 .field {
   position: relative;
 }
 .field + .field,
 .field + fieldset,
 fieldset + .field {
-  margin-top: 24px;
+  margin-top: 20px;
 }
 .field label {
   position: relative;
-  display: block;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 6px;
 }
 .field label > span {
-  position: absolute;
-  top: -8px;
-  left: 12px;
-  max-width: calc(100% - 24px);
-  padding: 0 4px;
-  overflow: hidden;
-  font-size: 0.75rem;
-  line-height: 1rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
   color: var(--soft);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  background: var(--card);
-  pointer-events: none;
-}
-.field :placeholder-shown:not(:focus, :autofill) + span {
-  top: 16px;
-  font-size: 1rem;
-  line-height: 1.5rem;
-}
-.field :placeholder-shown:not(:focus)::placeholder {
-  color: transparent;
 }
 .field :is(input, textarea, select) {
   display: block;
   width: 100%;
-  height: 56px;
-  padding: 0 16px;
+  height: 46px;
+  padding: 0 14px;
   margin: 0;
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: 8px;
   font: inherit;
   color: inherit;
   text-overflow: ellipsis;
@@ -362,24 +323,24 @@ fieldset + .field {
 }
 .field textarea {
   height: auto;
-  min-height: 82px;
-  padding: 16px;
+  min-height: 88px;
+  padding: 12px 14px;
   resize: vertical;
 }
 .field select {
-  padding-right: 48px;
+  padding-right: 44px;
 }
 .field select option {
   color: var(--ink);
-  background: var(--card);
+  background: var(--surface);
 }
 .field :is(input, textarea, select):focus {
   border-color: var(--blue);
   outline: 0;
-  box-shadow: inset 0 0 0 1px var(--blue);
+  box-shadow: 0 0 0 3px var(--ring);
 }
 .field :focus + span {
-  color: var(--blue);
+  color: var(--heading);
 }
 .field ::placeholder {
   color: var(--soft);
@@ -400,31 +361,32 @@ fieldset + .field {
 }
 .field label:has(select)::after {
   position: absolute;
-  top: 21px;
-  right: 18px;
+  right: 16px;
+  bottom: 20px;
+  margin-right: 0;
   rotate: 135deg;
 }
 .hint {
-  padding: 4px 16px 0;
-  font-size: 0.75rem;
-  line-height: 1rem;
+  padding: 6px 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
   color: var(--soft);
 }
 .field [data-peek] {
   position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 48px;
-  height: 48px;
-  padding: 12px;
+  top: 27px;
+  right: 2px;
+  width: 44px;
+  height: 44px;
+  padding: 11px;
   border: 0;
-  border-radius: 24px;
+  border-radius: 8px;
   color: var(--soft);
   background: none;
   cursor: pointer;
 }
 .field:has([data-peek]) input {
-  padding-right: 56px;
+  padding-right: 48px;
 }
 [data-peek][aria-pressed='true'] {
   color: var(--blue);
@@ -433,20 +395,28 @@ fieldset + .field {
   display: flex;
   gap: 12px;
   align-items: center;
-  min-height: 40px;
+  min-height: 44px;
   font-size: 0.875rem;
   line-height: 1.25rem;
+  cursor: pointer;
 }
 .check input {
   flex: none;
   width: 18px;
   height: 18px;
   margin: 0;
-  accent-color: var(--blue);
+  accent-color: var(--fill);
+}
+/* An empty box is outlined like a field. */
+.check input:not(:checked) {
+  appearance: none;
+  border: 1px solid var(--line);
+  border-radius: 4px;
 }
 legend {
   padding: 0 0 4px;
   font-size: 0.875rem;
+  font-weight: 500;
   color: var(--soft);
 }
 
@@ -470,10 +440,10 @@ legend {
 }
 /* Right below a field, where its place is kept, or taken from the advice. So nothing moves. */
 .field .status {
-  min-height: 20px;
-  padding: 4px 16px 0;
-  font-size: 0.75rem;
-  line-height: 1rem;
+  min-height: 24px;
+  padding: 6px 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
 }
 .field:has(.status.bad) {
   :is(input, input:focus) {
@@ -488,145 +458,142 @@ legend {
   }
 }
 
-.card {
-  padding: 36px;
-  background: var(--card);
-  border-radius: 28px;
+/* Before signing in: one card on pale sky, a little above the middle. */
+html.outside {
+  background: var(--sky);
 }
-
-/* Before the sign-in: one card. */
 .outside main {
-  width: min(448px, 100% - 2 * var(--gutter));
-  padding: max(24px, 50 * var(--high) - 236px) 0 24px;
+  width: min(420px, 100% - 2 * var(--gutter));
+  padding: max(24px, 48 * var(--high) - 220px) 0 24px;
   margin: 0 auto;
 }
+.outside .card {
+  padding: 36px 32px 32px;
+  background: var(--surface);
+  border-radius: 16px;
+  box-shadow: 0 8px 28px var(--shadow);
+}
 .head {
-  margin-bottom: 28px;
+  margin-bottom: 24px;
 }
 .head p {
   margin-top: 8px;
-}
-.head p + p {
   color: var(--soft);
 }
 .foot {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 24px;
+  align-items: center;
   justify-content: space-between;
-  padding: 16px 36px;
+  padding: 16px 32px;
   font-size: 0.8125rem;
   line-height: 1.25rem;
   color: var(--soft);
 }
+.foot a {
+  padding: 12px 0;
+  margin: -12px 0;
+}
 
-/* Behind it: a title, and what the page is made of below. */
+/* Behind it: a plain page, with tabs, a title, and lists or a form below. */
 .inside :is(nav, main) {
   width: min(var(--column), 100% - 2 * var(--gutter));
   margin: 0 auto;
 }
 nav {
   display: flex;
-  gap: 4px;
-  padding-top: 20px;
+  gap: 24px;
+  padding-top: 16px;
+  box-shadow: inset 0 -1px 0 var(--hair);
 }
 nav a {
-  padding: 8px 14px;
-  border-radius: 18px;
+  padding: 12px 0;
+  border-bottom: 1.5px solid transparent;
   font-size: 0.875rem;
   line-height: 1.25rem;
+  white-space: nowrap;
   color: var(--soft);
 }
-nav a:first-child {
-  margin-left: -14px;
-}
 nav a:last-child {
-  margin: 0 -14px 0 auto;
+  margin-left: auto;
 }
 nav [aria-current] {
-  color: var(--on-tint);
-  background: var(--tint);
+  color: var(--heading);
+  border-bottom-color: var(--blue);
+}
+nav a:focus-visible {
+  outline-offset: -2px;
 }
 .inside main {
-  padding: 40px 0 72px;
+  padding: 40px 0 80px;
 }
 .title {
   display: flex;
   gap: 20px;
   align-items: center;
-  margin-bottom: 24px;
+  margin-bottom: 28px;
 }
 .title > div {
   flex: 1;
   min-width: 0;
 }
 .title p {
-  margin-top: 4px;
+  margin-top: 6px;
   overflow-wrap: anywhere;
   color: var(--soft);
 }
-.title .avatar {
-  width: 64px;
-  height: 64px;
-  font-size: 1.75rem;
-  font-weight: 400;
-}
 .back {
   display: inline-flex;
-  gap: 8px;
+  gap: 6px;
   align-items: center;
-  margin-bottom: 16px;
+  min-height: 44px;
+  margin: -10px 0 6px;
   font-size: 0.875rem;
 }
 .back .icon {
-  width: 20px;
-  height: 20px;
-  margin-left: -4px;
+  width: 18px;
+  height: 18px;
+  margin-left: -2px;
 }
 section {
-  margin-top: 32px;
-}
-h2 {
-  margin-bottom: 12px;
-}
-h2 + p {
-  margin: -10px 0 12px;
-  font-size: 0.875rem;
-  line-height: 1.25rem;
-  color: var(--soft);
-}
-.rows small {
-  font-size: 0.875rem;
-  color: var(--soft);
+  margin-top: 44px;
 }
 
-/* While it is pressed, and under a pointer. Where a finger has been, hover would stay behind. */
+/* While pressed, and under a pointer. Where a finger has been, hover would stay behind. */
 .filled:active {
-  background: var(--blue-over);
+  background: var(--fill-over);
 }
-.tonal:active {
-  background: var(--tint-over);
-}
-:is(.text, [data-peek], nav a:not([aria-current])):active,
+:is(.text, [data-peek]):active,
 .whole:active::before {
   background: var(--over);
 }
 @media (hover: hover) {
-  a:not(.filled, .tonal, .text, .whole, nav a):hover {
+  a:not(.filled, .text, .whole, nav a):hover {
     text-decoration: underline;
   }
+  nav a:not([aria-current]):hover {
+    color: var(--heading);
+  }
   .filled:hover {
-    background: var(--blue-over);
+    background: var(--fill-over);
   }
-  .tonal:hover {
-    background: var(--tint-over);
-  }
-  :is(.text, [data-peek], nav a:not([aria-current])):hover,
-  .outside .whole:not(:disabled):hover::before {
+  :is(.text, [data-peek]):hover,
+  .whole:not(:disabled):hover::before {
     background: var(--over);
   }
-  .inside .whole:not(:disabled):hover::before {
-    background: var(--over-card);
+}
+
+@media (forced-colors: active) {
+  .filled {
+    border: 1px solid ButtonText;
+  }
+  .outside .card {
+    border: 1px solid CanvasText;
+  }
+  .field :is(input, textarea, select):focus {
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
   }
 }
 
@@ -636,7 +603,7 @@ h2 + p {
     --gutter: 16px;
   }
   html.outside {
-    background: var(--card);
+    background: var(--page);
   }
   .outside main {
     display: flex;
@@ -647,41 +614,27 @@ h2 + p {
   }
   .outside .card {
     padding: 0;
+    background: none;
     border-radius: 0;
+    box-shadow: none;
   }
   .foot {
     padding: 24px 0 0;
     margin-top: auto;
   }
   nav {
-    gap: 0;
-    justify-content: space-between;
-    padding-top: 12px;
+    gap: 20px;
+    padding-top: 8px;
     overflow-x: auto;
+    scrollbar-width: none;
   }
-  nav a {
-    padding: 8px clamp(4px, 9vw - 25px, 8px);
-  }
-  nav a:is(:first-child, :last-child) {
-    margin: 0;
+  nav::-webkit-scrollbar {
+    display: none;
   }
   .inside main {
     padding-top: 28px;
   }
   .title {
     gap: 12px;
-  }
-  .title .avatar {
-    width: 48px;
-    height: 48px;
-    font-size: 1.375rem;
-  }
-  .rows li {
-    gap: 12px;
-    padding-inline: 16px;
-  }
-  .inside .card {
-    padding: 24px 20px;
-    border-radius: 24px;
   }
 }

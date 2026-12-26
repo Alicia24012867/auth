@@ -237,4 +237,4 @@ const PERMISSIONS: &str = "publickey-credentials-create=(self), publickey-creden
     clipboard-write=(self), camera=(), microphone=(), geolocation=(), payment=(), usb=()";
 
 const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; \
-    img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'";
+    img-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'";

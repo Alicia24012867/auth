@@ -8,10 +8,7 @@ use super::{
     Page, Tab,
     account::{device_row, passkey_row, password_row},
     history, icons,
-    parts::{
-        DOT, Title, ago, avatar, does, does_now, field, leads, moment, part, row, sure_button,
-        title,
-    },
+    parts::{DOT, Title, ago, does, does_now, field, leads, moment, part, row, sure_button, title},
 };
 use crate::{
     apps::App,
@@ -60,7 +57,7 @@ pub fn people(all: &Everyone) -> Page {
                     (leads(&format!("/admin/people/{}", person.id), &person.name))
                     @if person.id == all.admin.id { " " small { "(you)" } }
                 };
-                (row(name).icon(avatar(&person.name)).about(state(person, all.links, all.groups)))
+                (row(name).about(state(person, all.links, all.groups)))
             }
         }
     };
@@ -287,9 +284,8 @@ pub fn person(about: &About) -> Page {
     let all = row(does(&format!("/admin/activity?person={}", person.id), "All activity"));
     let title = title(&person.name)
         .under(PEOPLE)
-        .person()
         .line(line)
-        .action(html! { a.tonal href={ (at) "/edit" } { "Edit" } });
+        .action(html! { a.text href={ (at) "/edit" } { "Edit" } });
     let body = html! {
         (part("How they sign in", "", signs_in))
         @if !about.devices.is_empty() { (part("Their devices", "", signed_in)) }
@@ -388,7 +384,7 @@ pub fn app(config: &Config, app: &App) -> Page {
     let title = title(&app.settings.name)
         .under(APPS)
         .line(host(app))
-        .action(html! { a.tonal href={ (at) "/edit" } { "Edit" } });
+        .action(html! { a.text href={ (at) "/edit" } { "Edit" } });
     let body = html! {
         (connecting(config, Some(&app.id), secret))
         (part("Access", "", access))

@@ -1,6 +1,6 @@
-//! What the pages look like. All of them are one column, made of three things: a title, lists whose
-//! lines say something or do something, and a card for a form. Whoever isn't signed in gets a
-//! single card, with the title in it.
+//! What the pages look like. All of them are one column, made of three things: a title, lists of
+//! rows between hairlines, and forms. Whoever isn't signed in gets a single card on pale sky, with
+//! the title in it.
 
 pub mod account;
 pub mod admin;

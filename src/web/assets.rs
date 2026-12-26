@@ -1,6 +1,6 @@
 //! The files the pages load. They are part of the program, so there is nothing to lose beside it.
 
-use std::{collections::HashMap, sync::LazyLock};
+use std::{borrow::Cow, collections::HashMap, sync::LazyLock};
 
 use axum::{
     extract::{Path, RawQuery},
@@ -11,7 +11,7 @@ use axum::{
 use crate::secrets;
 
 struct Asset {
-    body: &'static [u8],
+    body: Cow<'static, [u8]>,
     kind: &'static str,
     /// Of what is in it.
     hash: String,
@@ -24,12 +24,22 @@ macro_rules! file {
 }
 
 static ASSETS: LazyLock<HashMap<&'static str, Asset>> = LazyLock::new(|| {
+    let font = file!("playfair-italic.woff2");
+    let font_hash = hash(font);
+    let style = include_str!("../../public/style.css")
+        .replace("playfair-italic.woff2", &format!("playfair-italic.woff2?v={font_hash}"));
     let files = [
-        ("auth.js", "text/javascript; charset=utf-8", file!("auth.js")),
-        ("favicon.svg", "image/svg+xml", file!("favicon.svg")),
-        ("style.css", "text/css; charset=utf-8", file!("style.css")),
+        ("auth.js", "text/javascript; charset=utf-8", Cow::Borrowed(file!("auth.js"))),
+        ("favicon.svg", "image/svg+xml", Cow::Borrowed(file!("favicon.svg"))),
+        ("playfair-italic.woff2", "font/woff2", Cow::Borrowed(font)),
+        ("style.css", "text/css; charset=utf-8", Cow::Owned(style.into_bytes())),
     ];
-    files.map(|(name, kind, body)| (name, Asset { body, kind, hash: hash(body) })).into()
+    files
+        .map(|(name, kind, body)| {
+            let hash = hash(&body);
+            (name, Asset { body, kind, hash })
+        })
+        .into()
 });
 
 fn hash(body: &[u8]) -> String {
@@ -64,5 +74,5 @@ pub async fn file(
     if known {
         return (StatusCode::NOT_MODIFIED, about).into_response();
     }
-    (about, asset.body).into_response()
+    (about, asset.body.as_ref()).into_response()
 }
