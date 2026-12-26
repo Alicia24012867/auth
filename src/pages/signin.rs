@@ -4,7 +4,7 @@ use maud::{Html, html};
 
 use super::{
     Page, icons,
-    parts::{Credentials, Passkey, avatar, does, does_now, leads, row, status},
+    parts::{Credentials, Passkey, does, does_now, leads, row, status},
 };
 use crate::{
     config::Config,
@@ -80,8 +80,8 @@ fn by_network(ask: &SignIn, name: &str) -> Html {
         form method="post" action="/login/network" data-send data-way {
             input type="hidden" name="next" value=(ask.next);
             ul.rows {
-                (row(them).icon(avatar(name)).about("You’re on a trusted network"))
-                (row(another).icon(icons::PERSON).about("With a passkey or a password"))
+                (row(them).icon(icons::PERSON).about("You’re on a trusted network"))
+                (row(another).icon(icons::ON).about("With a passkey or a password"))
             }
             (status(None))
         }

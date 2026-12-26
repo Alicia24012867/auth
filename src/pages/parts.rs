@@ -13,7 +13,6 @@ pub const DOT: &str = "\u{a0}· ";
 pub struct Title {
     pub words: String,
     back: Html,
-    avatar: Html,
     line: Html,
     action: Html,
 }
@@ -26,11 +25,6 @@ impl Title {
     /// The page that this one belongs to, and the way back there.
     pub fn under(self, (href, name): (&str, &str)) -> Title {
         Title { back: html! { a.back href=(href) { (icons::BACK) (name) } }, ..self }
-    }
-
-    /// Someone's name.
-    pub fn person(self) -> Title {
-        Title { avatar: avatar(&self.words), ..self }
     }
 
     /// What there is to say about all of the page.
@@ -49,18 +43,11 @@ impl ToHtml for Title {
         output.push(html! {
             (self.back)
             div.title {
-                (self.avatar)
                 div { h1 { (self.words) } p { (self.line) } }
                 (self.action)
             }
         });
     }
-}
-
-/// Whoever has no picture is a letter.
-pub fn avatar(name: &str) -> Html {
-    let first = name.chars().next().map(|first| first.to_uppercase().to_string());
-    html! { span.avatar aria-hidden="true" { (first.unwrap_or_default()) } }
 }
 
 /// A part of a page: its title, what there is to say about all of it, and a list.
@@ -83,7 +70,7 @@ pub fn row(name: impl ToHtml) -> Row {
 }
 
 impl Row {
-    /// A drawing or an avatar before it.
+    /// A drawing before it.
     pub fn icon(self, icon: Html) -> Row {
         Row { icon, ..self }
     }
@@ -165,8 +152,7 @@ pub fn status(trouble: Option<&str>) -> Html {
     html! { p.status.bad[trouble.is_some()] data-status role="status" { (trouble.unwrap_or_default()) } }
 }
 
-/// A field with its name in the outline, and what there is to say about it below. A control that
-/// can be empty has a placeholder, so that the name can lie in it until there is something else.
+/// A field with its name above it, and what there is to say about it below.
 pub fn field(name: &str, control: Html, hint: impl ToHtml) -> Html {
     html! { div.field { label { (control) span { (name) } } p.hint { (hint) } } }
 }
